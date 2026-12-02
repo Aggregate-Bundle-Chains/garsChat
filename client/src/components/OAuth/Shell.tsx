@@ -18,7 +18,12 @@ export default function Shell({ icon: Icon, tone, title, children }: ShellProps)
   return (
     <div className="bg-surface-primary flex min-h-screen flex-col">
       <header className="mx-auto mt-6 h-48 w-48 sm:h-56 sm:w-56">
-        <img src="assets/logo.svg" className="h-full w-full object-contain" alt="" />
+        <img src="assets/logo.svg" className="h-full w-full object-contain dark:hidden" alt="" />
+        <img
+          src="assets/logo-dark.png"
+          className="hidden h-full w-full object-contain dark:block"
+          alt=""
+        />
       </header>
       <main className="flex grow items-center justify-center p-6">
         <section

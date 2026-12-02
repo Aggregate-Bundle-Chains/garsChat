@@ -94,7 +94,12 @@ function AuthLayout({
         <div className="mx-auto mt-6 h-48 w-48 sm:h-56 sm:w-56">
           <img
             src="assets/logo.svg"
-            className="h-full w-full object-contain"
+            className="h-full w-full object-contain dark:hidden"
+            alt={localize('com_ui_logo', { 0: startupConfig?.appTitle ?? 'gars bot' })}
+          />
+          <img
+            src="assets/logo-dark.png"
+            className="hidden h-full w-full object-contain dark:block"
             alt={localize('com_ui_logo', { 0: startupConfig?.appTitle ?? 'gars bot' })}
           />
         </div>

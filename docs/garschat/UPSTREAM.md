@@ -44,7 +44,9 @@ Config and assets, which a tag almost never conflicts with:
 
 - `docs/garschat/` — runbook, this file, config reference, roadmap, `librechat.yaml`, Docker override
 - `.gitignore` — the two names above are ignored everywhere else, and these exceptions keep the copies under `docs/garschat/` tracked. A root `librechat.yaml` and a root `docker-compose.override.yaml` stay ignored
-- `brand-assets/logo_en.svg` and `brand-assets/logo_en.png` — company English logo. Replace `logo_en.svg` with a new file of the same name, then regenerate the PNGs (command below) and copy `logo_en.svg` to `client/public/assets/logo.svg`
+- `brand-assets/logo_en.svg` and `brand-assets/logo_en.png` — company English logo for the light theme. Replace `logo_en.svg` with a new file of the same name, then regenerate the PNGs (command below) and copy `logo_en.svg` to `client/public/assets/logo.svg`
+- `brand-assets/logo_dark.jpg` — the supplied dark-theme logo, light artwork on a navy field. Keep this file as the source
+- `brand-assets/logo_dark.png` and `client/public/assets/logo-dark.png` — that logo with the flat navy field removed, so it sits on the app's dark canvas. The mark and wordmark are not recolored
 - `client/public/assets/logo.svg`
 - `client/public/assets/favicon-16x16.png`
 - `client/public/assets/favicon-32x32.png`
@@ -63,9 +65,9 @@ Core files. Keep these diffs small and re-apply them by hand when a tag edits th
 - `client/src/components/Chat/Landing.tsx` — welcome string uses `configuredCopy`
 - `client/src/components/Chat/Footer.tsx` — footer string uses `configuredCopy`. The fallback, used on the login screen because anonymous `/api/config` omits `customFooter`, is `com_ui_gars_footer` instead of the LibreChat link
 - `client/src/components/Chat/__tests__/Footer.spec.tsx` — that fallback
-- `client/src/components/Auth/AuthLayout.tsx` — login logo size and title fallback. The logo is square and includes a wordmark, so the slot is larger than upstream's 40px bar
+- `client/src/components/Auth/AuthLayout.tsx` — login logo size and title fallback. The logo is square and includes a wordmark, so the slot is larger than upstream's 40px bar. Light theme shows `logo.svg`. The `dark` class, which the theme already puts on the document for dark and high-contrast dark, shows `logo-dark.png`
 - `client/src/components/Auth/Footer.tsx` — login and registration footer is `com_ui_gars_footer`. Upstream used this bar only for privacy and terms links, which this deployment does not publish
-- `client/src/components/OAuth/Shell.tsx` — same logo slot
+- `client/src/components/OAuth/Shell.tsx` — same logo slot, including the dark-theme image
 - `client/src/locales/en/translation.json`
 - `client/src/locales/zh-Hans/translation.json`
 - `client/src/locales/vi/translation.json`
@@ -80,7 +82,9 @@ From a machine with Node, after replacing `brand-assets/logo_en.svg`:
 cd /tmp && npm install @resvg/resvg-js
 ```
 
-Render the SVG at 16, 32, 180, 192, and 512, on a white square, with the artwork inset about 8 percent so a mask does not clip the wordmark. Write those PNGs to the `client/public/assets/` names listed above, and write the 512px render to `brand-assets/logo_en.png`. Copy the SVG to `client/public/assets/logo.svg`. Do not recolor the artwork.
+Render the SVG at 16, 32, 180, 192, and 512, on a white square, with the artwork inset about 8 percent so a mask does not clip the wordmark. Write those PNGs to the `client/public/assets/` names listed above, and write the 512px render to `brand-assets/logo_en.png`. Copy the SVG to `client/public/assets/logo.svg`. Do not recolor the artwork. Favicon and PWA icons stay on that light mark. The dark logo is a login image, not an icon.
+
+After replacing `brand-assets/logo_dark.jpg`, rebuild `logo_dark.png`. The field is the flat navy sampled from the corners (about `11 18 34`). Pixels within a small distance of that color become transparent, which drops the JPEG noise and the field. Pixels far from it keep their original color. The band between is a short fade, with the navy mixed out of the fringe so the edge does not pick up a blue rim on the near-black canvas. Crop to the remaining artwork with a little padding so the glow is not cut off. Keep the aspect ratio. Copy the PNG to `client/public/assets/logo-dark.png`. Do not recolor the mark or the wordmark.
 
 ## Conflict rules
 
