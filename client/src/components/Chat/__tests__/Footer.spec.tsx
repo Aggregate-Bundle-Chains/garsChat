@@ -9,6 +9,7 @@ jest.mock('~/data-provider', () => ({
 }));
 
 const mockTranslations: Record<string, string> = {
+  com_ui_gars_footer: 'gars bot — Sichuan Dikong Remote Sensing',
   com_ui_latest_footer: 'Every AI for Everyone.',
   com_ui_privacy_policy: 'Privacy policy',
   com_ui_terms_of_service: 'Terms of service',
@@ -19,12 +20,16 @@ jest.mock('~/hooks', () => ({
 }));
 
 describe('Footer', () => {
-  test('opens the default LibreChat site link in a new tab', () => {
+  test('shows the gars bot footer when the deployment has not sent one yet', () => {
     render(<Footer startupConfig={null} />);
-    const link = screen.getByRole('link', { name: /LibreChat/ });
-    expect(link).toHaveAttribute('href', 'https://librechat.ai');
-    expect(link).toHaveAttribute('target', '_blank');
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.getByText('gars bot — Sichuan Dikong Remote Sensing')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /LibreChat/ })).not.toBeInTheDocument();
+  });
+
+  test('resolves a footer that names a translation key', () => {
+    render(<Footer startupConfig={{ customFooter: 'com_ui_latest_footer' }} />);
+    expect(screen.getByText('Every AI for Everyone.')).toBeInTheDocument();
+    expect(screen.queryByText('gars bot — Sichuan Dikong Remote Sensing')).not.toBeInTheDocument();
   });
 
   test('opens custom footer markdown links in a new tab', () => {

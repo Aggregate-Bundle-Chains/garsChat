@@ -4,9 +4,6 @@ import { useLocalize } from '~/hooks';
 
 function Footer({ startupConfig }: { startupConfig: TStartupConfig | null | undefined }) {
   const localize = useLocalize();
-  if (!startupConfig) {
-    return null;
-  }
   /** Read the way the consent reads them, so a blank url is not a policy on one
    *  screen and a link back to this page on another. */
   const { privacyPolicyUrl, termsOfServiceUrl } = policyUrls(startupConfig);
@@ -36,10 +33,17 @@ function Footer({ startupConfig }: { startupConfig: TStartupConfig | null | unde
   );
 
   return (
-    <div className="m-4 flex justify-center gap-2" role="contentinfo">
+    <div
+      className="text-text-muted m-4 flex flex-wrap items-center justify-center gap-2 text-center text-sm"
+      role="contentinfo"
+    >
+      <span>{localize('com_ui_gars_footer')}</span>
+      {(privacyPolicyRender || termsOfServiceRender) && (
+        <div className="border-border-medium h-2 border-e" />
+      )}
       {privacyPolicyRender}
       {privacyPolicyRender && termsOfServiceRender && (
-        <div className="border-border-medium border-e" />
+        <div className="border-border-medium h-2 border-e" />
       )}
       {termsOfServiceRender}
     </div>

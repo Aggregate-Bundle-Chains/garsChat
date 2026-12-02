@@ -164,8 +164,8 @@ export default defineConfig(({ command }) => ({
       },
       includeAssets: [],
       manifest: {
-        name: 'LibreChat',
-        short_name: 'LibreChat',
+        name: 'gars bot',
+        short_name: 'gars bot',
         display: 'standalone',
         background_color: '#000000',
         theme_color: '#009688',

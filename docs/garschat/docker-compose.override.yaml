@@ -1,0 +1,14 @@
+# Copy to the repository root as docker-compose.override.yaml (that name is
+# gitignored) before `docker compose up`. It builds the API from this fork and
+# keeps the AGPL-3.0 LibreChat Admin Panel from starting.
+services:
+  api:
+    image: garschat:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - ./docs/garschat/librechat.yaml:/app/docs/garschat/librechat.yaml:ro
+  admin-panel:
+    profiles:
+      - do-not-start

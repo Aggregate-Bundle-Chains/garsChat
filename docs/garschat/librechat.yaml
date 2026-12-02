@@ -1,0 +1,82 @@
+# gars bot configuration for LibreChat v0.8.9.
+# Loaded via CONFIG_PATH. The repo-root librechat.yaml stays gitignored.
+# https://www.librechat.ai/docs/configuration/librechat_yaml
+
+version: 1.3.19
+
+interface:
+  # Key in client/src/locales/{en,zh-Hans,vi}/translation.json.
+  customWelcome: com_ui_gars_welcome
+  modelSelect: true
+  parameters: true
+  # LibreChat's Lia mascot is off so the welcome is the gars bot greeting.
+  mascot: false
+  # Privacy and terms are omitted. The upstream example links to librechat.ai
+  # and describes the AGPL admin panel. Add the company's own URLs here when
+  # they exist. See interface.privacyPolicy and interface.termsOfService.
+
+registration:
+  # Email and password only. Social buttons stay off even if a provider id is
+  # later added to the environment. See docs/garschat/CONFIG.md to restrict
+  # who can register.
+  socialLogins: []
+  # allowedDomains:
+  #   - dikong.example
+
+endpoints:
+  # Built-in providers. A key of user_provided (the .env.example value) lists
+  # the endpoint and asks each person for their own key. A blank key hides it.
+  # These lists replace the built-in catalogs. They are not fetched, so the
+  # picker still shows them when the provider rejects the key.
+  openAI:
+    models:
+      - gpt-5.4
+      - gpt-5.4-mini
+      - gpt-4.1
+  anthropic:
+    models:
+      - claude-sonnet-4-6
+      - claude-haiku-4-5
+  google:
+    models:
+      - gemini-2.5-pro
+      - gemini-2.5-flash
+  custom:
+    # China. DashScope OpenAI-compatible mode. Keys stay empty until issued.
+    - name: Qwen
+      apiKey: '${QWEN_API_KEY}'
+      baseURL: '${QWEN_BASE_URL}'
+      models:
+        default:
+          - qwen-plus
+          - qwen-max
+          - qwen-turbo
+        fetch: false
+      titleConvo: true
+      titleModel: qwen-plus
+      modelDisplayLabel: Qwen
+      iconURL: /assets/qwen.svg
+    # Vietnam / Singapore, and a domestic option. OpenAI-compatible.
+    - name: DeepSeek
+      apiKey: '${DEEPSEEK_API_KEY}'
+      baseURL: '${DEEPSEEK_BASE_URL}'
+      models:
+        default:
+          - deepseek-chat
+          - deepseek-reasoner
+        fetch: false
+      titleConvo: true
+      titleModel: deepseek-chat
+      modelDisplayLabel: DeepSeek
+      iconURL: /assets/deepseek.svg
+    # vLLM, Ollama, or any other private OpenAI-compatible server.
+    - name: Private
+      apiKey: '${PRIVATE_API_KEY}'
+      baseURL: '${PRIVATE_BASE_URL}'
+      models:
+        default:
+          - local-model
+        fetch: false
+      titleConvo: false
+      modelDisplayLabel: Private
+      iconURL: /assets/ollama.png

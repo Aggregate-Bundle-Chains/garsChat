@@ -1,7 +1,8 @@
 import React, { memo } from 'react';
 import ReactMarkdown from 'react-markdown';
-import { Constants, hasConfiguredFooter } from 'librechat-data-provider';
+import { hasConfiguredFooter } from 'librechat-data-provider';
 import type { TStartupConfig } from 'librechat-data-provider';
+import { configuredCopy } from '~/utils/configuredCopy';
 import { useGetStartupConfig } from '~/data-provider';
 import { policyUrls } from '~/utils/policies';
 import { useLocalize } from '~/hooks';
@@ -10,7 +11,7 @@ type FooterProps = {
   className?: string;
   startupConfig?: FooterStartupConfig | null;
   /** A started conversation keeps only the footer the deployment wrote. The
-   *  generic model disclaimer belongs to the welcome screen, where it is first
+   *  product line belongs to the welcome and login screens, where it is first
    *  read, and the policy links belong where they are agreed to: registration
    *  states the consent with both links, and the welcome screen the
    *  conversation starts from carries them under the composer. With no custom
@@ -91,14 +92,15 @@ function Footer({ className, startupConfig, configuredOnly = false }: FooterProp
     </a>
   );
 
-  const configuredFooter = typeof config?.customFooter === 'string' ? config.customFooter : null;
-  /** The generic disclaimer is the part a conversation drops; the operator's own footer is not. */
-  const genericFooter = configuredOnly
-    ? ''
-    : '[LibreChat ' +
-      Constants.VERSION +
-      '](https://librechat.ai) - ' +
-      localize('com_ui_latest_footer');
+  const configuredFooter = configuredCopy(
+    typeof config?.customFooter === 'string' ? config.customFooter : null,
+    localize,
+  );
+  /** The login screen reads startup config before a session exists, and that
+   *  response omits `customFooter`. The fallback is the same localized line
+   *  the deployment sets in `CUSTOM_FOOTER`, so the product name is on the
+   *  page either way. A conversation still drops this when nothing is configured. */
+  const genericFooter = configuredOnly ? '' : localize('com_ui_gars_footer');
   const mainContent = configuredFooter ?? genericFooter;
   const mainContentParts = mainContent === '' ? [] : mainContent.split('|');
 

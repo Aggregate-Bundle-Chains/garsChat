@@ -78,6 +78,7 @@ api/tsconfig.json
 #config file
 librechat.yaml
 librechat.yml
+!docs/garschat/librechat.yaml
 
 # Environment
 .env*
@@ -114,6 +115,7 @@ junit.xml
 # docker override file
 docker-compose.override.yaml
 docker-compose.override.yml
+!docs/garschat/docker-compose.override.yaml
 
 # meilisearch
 meilisearch

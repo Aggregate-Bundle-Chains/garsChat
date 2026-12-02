@@ -11,6 +11,7 @@ import { useLocalize, useAuthContext, useGreeting } from '~/hooks';
 import { useChatSettings } from '~/Providers/ChatSettingsContext';
 import AgentContact from '~/components/Agents/AgentContact';
 import ConvoIcon from '~/components/Endpoints/ConvoIcon';
+import { configuredCopy } from '~/utils/configuredCopy';
 import { announceGreetingSettled } from './welcome';
 
 const containerClassName =
@@ -91,10 +92,12 @@ export default function Landing({ centerFormOnLanding }: { centerFormOnLanding: 
   const selectedAgent =
     isAgent && conversation?.agent_id != null ? agentsMap?.[conversation.agent_id] : undefined;
 
-  const customWelcome =
+  const customWelcome = configuredCopy(
     typeof startupConfig?.interface?.customWelcome === 'string'
       ? startupConfig.interface.customWelcome
-      : undefined;
+      : undefined,
+    localize,
+  );
 
   const scheduledGreeting = useGreeting(user?.name);
 
