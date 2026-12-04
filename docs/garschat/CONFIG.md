@@ -72,6 +72,20 @@ Filling a client id does not by itself turn social login on. `ALLOW_SOCIAL_LOGIN
 | `MEILI_HOST` | Meilisearch. Optional. Unset or unreachable: chat works, conversation search fails. |
 | `MEILI_MASTER_KEY` | Must match the Meilisearch process when search is on. |
 
+## Desktop file bridge
+
+The gars bot desktop app can expose folders the user granted on their own computer. The desktop dials out to this server over WebSocket; the server never connects to the user's PC. Protocol, security model, and limits: [DESKTOP-BRIDGE.md](./DESKTOP-BRIDGE.md).
+
+| Name | Role |
+| --- | --- |
+| `GARS_DESKTOP_MCP_TOKEN` | Backend-only secret, at least 16 characters. LibreChat's MCP client sends it to `/api/desktop-bridge/mcp`. Empty in the example, which disables that endpoint (503) and leaves `Local files - desktop` without a working connection. Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` and put it only in `.env`. |
+| `GARS_DESKTOP_BRIDGE_CALL_TIMEOUT_MS` | Optional. Per tool call timeout. Default `300000`. |
+| `GARS_DESKTOP_BRIDGE_MAX_PAYLOAD_BYTES` | Optional. WebSocket frame and MCP body limit. Default 16 MiB. |
+| `mcpServers.gars-local-fs` | In the yaml file. Points LibreChat's MCP client at the backend's own `http://127.0.0.1:3080/api/desktop-bridge/mcp`. `{{LIBRECHAT_USER_ID}}` in `headers` makes the connection per user. Change the URL if the API listens on another host or port. |
+| `mcpSettings.allowedAddresses` | In the yaml file. `127.0.0.1:3080`, the SSRF exemption for that URL. Keep it in step with the URL. |
+
+The ticket, connection, and pending-call state is per process. Run one API process, or see the multi-instance section in DESKTOP-BRIDGE.md.
+
 ## Admin Panel
 
 Do not set `ADMIN_PANEL_SESSION_SECRET` or start the `admin-panel` compose service. That panel is AGPL-3.0 and is not part of this product. See [RUN.md](./RUN.md).

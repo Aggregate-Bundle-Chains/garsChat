@@ -53,7 +53,7 @@ Config and assets, which a tag almost never conflicts with:
 - `client/public/assets/apple-touch-icon-180x180.png`
 - `client/public/assets/icon-192x192.png`
 - `client/public/assets/maskable-icon.png`
-- `.env.example` — `APP_TITLE`, `CUSTOM_FOOTER`, `HELP_AND_FAQ_URL`, `CONFIG_PATH`, registration comments, and the Qwen, DeepSeek, and private endpoint variables
+- `.env.example` — `APP_TITLE`, `CUSTOM_FOOTER`, `HELP_AND_FAQ_URL`, `CONFIG_PATH`, registration comments, the Qwen, DeepSeek, and private endpoint variables, and the empty `GARS_DESKTOP_MCP_TOKEN` block for the desktop bridge
 
 Core files. Keep these diffs small and re-apply them by hand when a tag edits the same lines:
 
@@ -71,8 +71,11 @@ Core files. Keep these diffs small and re-apply them by hand when a tag edits th
 - `client/src/locales/en/translation.json`
 - `client/src/locales/zh-Hans/translation.json`
 - `client/src/locales/vi/translation.json`
+- `api/server/index.js` — desktop bridge hooks, five added lines (one is a comment): the `require('./services/DesktopBridge')`, `app.use('/api/desktop-bridge/mcp', …)` placed before the app-wide 3mb JSON parser, `app.use('/api/desktop-bridge', …)` next to the other API routes, and `desktopBridge.attach(server)` after `configureServerTimeouts(server)`. On a conflict, keep the tag's file and put those lines back in the same places
 
 Keys added or edited in those three locale files only: `com_auth_welcome_back`, `com_auth_create_account`, `com_ui_gars_welcome`, `com_ui_gars_footer`. Other languages fall back to English for the two new keys.
+
+New files for the desktop bridge, which a tag does not touch: `api/server/services/DesktopBridge/` (module, `tools.schema.json`, and `__tests__/`), `api/test/services/desktopBridgeHarness.js`, `scripts/desktop-bridge-fake-desktop.js`, `scripts/desktop-bridge-dump-tools.mjs`, and `docs/garschat/DESKTOP-BRIDGE.md`. They are plain CommonJS under `api/` so no package needs a rebuild. They rely on these upstream contracts; re-check them after a sync: `{{LIBRECHAT_USER_ID}}` in yaml MCP `headers` still forces a per-user connection (`requiresUserScopedConnection` in `packages/api/src/mcp/utils.ts`), `requireJwtAuth` (`api/server/middleware`), `limiterCache` and `registerShutdownTask` from `@librechat/api`, and the `ws` and `@modelcontextprotocol/sdk` dependencies.
 
 ## Regenerating icons
 
