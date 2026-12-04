@@ -415,7 +415,7 @@ class ConnectionRegistry {
   }
 
   /** Closes a user's desktop, e.g. after logout or a revoked session. */
-  disconnectUser(userId, code = CloseCodes.AUTH, reason = 'session ended') {
+  disconnectUser(userId, code = CloseCodes.AUTH, reason = 'signed out') {
     const conn = this.connections.get(userId);
     if (conn) {
       conn.close(code, reason);

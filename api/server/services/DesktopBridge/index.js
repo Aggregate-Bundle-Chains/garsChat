@@ -104,16 +104,16 @@ function createDesktopBridge(options = {}) {
     });
 
   /**
-   * @param {object} [deps]
-   * @param {import('express').RequestHandler} [deps.requireJwtAuth]
+   * @param {object} deps
+   * @param {import('express').RequestHandler} deps.requireJwtAuth
    * @param {import('express').RequestHandler} [deps.ticketLimiter]
    */
-  const apiRouter = (deps = {}) =>
+  const apiRouter = ({ requireJwtAuth, ticketLimiter = createTicketLimiter() }) =>
     createApiRouter({
       tickets,
       registry,
-      requireJwtAuth: deps.requireJwtAuth ?? require('~/server/middleware/requireJwtAuth'),
-      ticketLimiter: deps.ticketLimiter ?? createTicketLimiter(),
+      requireJwtAuth,
+      ticketLimiter,
     });
 
   return { tickets, registry, upgrade, attach, close, mcpRouter, apiRouter };
@@ -146,6 +146,14 @@ function getDesktopBridge() {
 module.exports = {
   createDesktopBridge,
   getDesktopBridge,
+  disconnectUser: (userId) => {
+    if (!singleton || !userId) {
+      return;
+    }
+    const id = userId.toString().toLowerCase();
+    singleton.tickets.revokeUser(id);
+    singleton.registry.disconnectUser(id);
+  },
   attach: (server) =>
     getDesktopBridge().attach(server, {
       registerShutdownTask: require('@librechat/api').registerShutdownTask,

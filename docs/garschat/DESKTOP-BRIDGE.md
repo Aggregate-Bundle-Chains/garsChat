@@ -184,7 +184,7 @@ Origin 检查在兑换票据之前进行，被 Origin 拒绝的票据仍可使�
 | `1001` | `server shutting down` | 服务端进程退出 | 退避后重连 |
 | `1006` | — | 无关闭帧：网络中断、心跳超时被服务端终止 | 退避后重连 |
 | `4001` | `replaced` | 同一账号的另一台桌面（或本机另一个实例）已接管 | **不要自动重连**，提示用户“已在其他设备上连接”；由用户手动重连，避免两台设备互相踢下线 |
-| `4003` | `session ended` | 服务端因认证原因结束连接（`registry.disconnectUser`） | 重新取得访问令牌；取不到时提示用户重新登录 |
+| `4003` | `signed out` | 用户注销或服务端撤销用户会话 | 重新取得访问令牌；取不到时提示用户重新登录 |
 | `4008` | 违规原因 | 协议违规（非 JSON、二进制帧、批处理、hello 协议不符、响应格式错误、过多未知 `id`） | 视为程序错误，记录本地日志；以较长退避重连 |
 
 握手失败（第 2.3 节的 HTTP 400/401/403）不会产生关闭码。对 `401`，桌面端重新取访问令牌和票据后再试；对 `403`，不要设置 `Origin`。
@@ -306,7 +306,7 @@ LibreChat 的 `endpoints.agents.toolApproval` 仍可作为聊天内的额外审�
 - **浏览器**：网页无法使用票据以外的方式建立桥接连接；带外来 `Origin` 的升级被拒绝；`/mcp` 拒绝任何带 `Origin` 的请求。聊天窗口本身从不接触票据。
 - **授权和写入确认**：由桌面端 `src/core` 强制执行（授权目录、路径沙箱、忽略规则、每次写入的原生确认框、只读授权直接拒绝）。服务端不做文件访问判断，也没有任何服务器本地文件回退。
 - **日志**：记录连接、断开、替换、心跳超时和失败的错误码（含 userId 和代次）。**不记录**票据、访问令牌、`GARS_DESKTOP_MCP_TOKEN`、工具参数或文件内容。
-- **会话结束**：已建立的 WebSocket 不随访问令牌过期自动断开。`registry.disconnectUser(userId)` 可以以 `4003` 关闭某个用户的连接，但本次改动**没有**把它接到注销或封禁流程上（见第 9 节）。
+- **会话结束**：注销流程清理浏览器会话时，以及 `deleteAllUserSessions` 成功完成时（包括密码重置、删除账号、封禁和双因素认证触发的会话撤销），服务端以 `4003 signed out` 关闭该账号的桌面连接，同时使该账号未兑换的票据失效。该操作在处理请求的 API 进程内生效。
 
 ## 6. 限制
 
@@ -356,7 +356,7 @@ node scripts/desktop-bridge-dump-tools.mjs ..\garsChat-desktop           # 重�
 
 ```powershell
 cd api
-npx jest server/services/DesktopBridge
+npx jest server/services/DesktopBridge server/controllers/auth/LogoutController.spec.js
 ```
 
 测试在 `127.0.0.1` 随机端口启动进程内 express 服务器，使用假的会话中间件，用 `scripts/desktop-bridge-fake-desktop.js` 作为桌面端，用真实的 MCP SDK 客户端调用 `/mcp`。不连接数据库，不启动或停止任何 gars bot 服务。覆盖：
@@ -364,6 +364,7 @@ npx jest server/services/DesktopBridge
 - 票据：签发、兑换、过期、一次性、每用户上限、格式校验、不保存明文。
 - 握手：缺少票据、未知票据、重复使用、过期、两处票据不一致、子协议缺失、外来 Origin 和 `null`、本部署 Origin、日志中不出现票据。
 - 注册表：替换（`4001`）及待处理请求失败、乱序响应匹配、未知和重复 `id`、桌面端 JSON-RPC 错误、超时和 `notifications/cancelled`、中止、断线后不重放、并发上限、帧大小上限、各种 `4008`、`4003`、心跳、关闭时 `1001`。
+- 会话结束：本地及 OpenID 注销接入、会话撤销后以 `4003 signed out` 关闭连接、正在执行的请求失败、未兑换票据作废、其他用户连接和票据保留。
 - MCP 端点：`503`、`401`、`400`、`403`、`405`、`413`；超过 3 MB 的写入；静态和转发的 `tools/list`；`tools/call` 只到达调用者本人的桌面；无桌面错误；跨用户隔离；断线、超时和非法结果。
 
 手工联调（使用已运行的后端；脚本只打印请求的方法和工具名，写入默认被拒绝）：
@@ -377,7 +378,7 @@ node scripts/desktop-bridge-fake-desktop.js --server http://127.0.0.1:3080
 
 ## 10. 已知缺口
 
-- 注销、会话撤销或封禁时不会主动关闭该用户的桌面连接（已有 `disconnectUser`，未接入）。已建立的连接在访问令牌过期后仍然有效，直到断开。
+- 已建立的连接可以持续到访问令牌过期之后。新票据的签发继续使用 LibreChat 的 `requireJwtAuth`，访问令牌是否仍被接受取决于现有鉴权规则。
 - 多实例共享状态未实现（第 7 节）。
 - 桌面端的出站传输由 RUN 6 实现，本次只用假桌面验证。真实桌面与真实 LibreChat Agent 的端到端联调尚未进行。
 - 子路径部署（`DOMAIN_CLIENT` 带路径）时，桌面端需要自行在 `wsPath` 前加前缀。

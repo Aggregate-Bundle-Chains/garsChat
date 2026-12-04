@@ -33,13 +33,15 @@ const fakeJwtAuth = (req, res, next) => {
 async function startBridgeServer(options = {}) {
   const logger = silentLogger();
   const secret = Object.prototype.hasOwnProperty.call(options, 'secret') ? options.secret : SECRET;
-  const bridge = createDesktopBridge({
-    logger,
-    heartbeatMs: 0,
-    getSecret: () => secret,
-    allowedOrigins: () => ['https://chat.example.com'],
-    ...options.bridge,
-  });
+  const bridge =
+    options.instance ??
+    createDesktopBridge({
+      logger,
+      heartbeatMs: 0,
+      getSecret: () => secret,
+      allowedOrigins: () => ['https://chat.example.com'],
+      ...options.bridge,
+    });
   const app = express();
   app.use('/api/desktop-bridge/mcp', bridge.mcpRouter());
   app.use(express.json({ limit: '3mb' }));

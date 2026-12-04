@@ -12,7 +12,9 @@ const {
   createFavoriteRuntime,
   getPersistenceConfig,
   createChannelStorageConfigReader,
+  withSessionRevocation,
 } = require('@librechat/api');
+const { disconnectUser } = require('~/server/services/DesktopBridge');
 const getLogStores = require('~/cache/getLogStores');
 
 const messageBudget = createMessageBudgetReader();
@@ -43,6 +45,7 @@ const seedDatabase = async () => {
 
 module.exports = {
   ...methods,
+  deleteAllUserSessions: withSessionRevocation(methods.deleteAllUserSessions, disconnectUser),
   initializeFavorites: (config) => favorites.initialize(getPersistenceConfig(config)),
   closeFavorites: favorites.close,
   initializeMessageBudget: messageBudget.initialize,

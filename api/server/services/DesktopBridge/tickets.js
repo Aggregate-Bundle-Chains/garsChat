@@ -89,6 +89,15 @@ class TicketStore {
     return { userId: entry.userId, tenantId: entry.tenantId, issuedAt: entry.issuedAt };
   }
 
+  /** Invalidates the user's unredeemed tickets when their desktop session ends. */
+  revokeUser(userId) {
+    for (const [key, entry] of this.tickets) {
+      if (entry.userId === userId) {
+        this.tickets.delete(key);
+      }
+    }
+  }
+
   get size() {
     return this.tickets.size;
   }

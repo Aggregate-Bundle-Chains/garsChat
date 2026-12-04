@@ -71,11 +71,14 @@ Core files. Keep these diffs small and re-apply them by hand when a tag edits th
 - `client/src/locales/en/translation.json`
 - `client/src/locales/zh-Hans/translation.json`
 - `client/src/locales/vi/translation.json`
-- `api/server/index.js` — desktop bridge hooks, five added lines (one is a comment): the `require('./services/DesktopBridge')`, `app.use('/api/desktop-bridge/mcp', …)` placed before the app-wide 3mb JSON parser, `app.use('/api/desktop-bridge', …)` next to the other API routes, and `desktopBridge.attach(server)` after `configureServerTimeouts(server)`. On a conflict, keep the tag's file and put those lines back in the same places
+- `api/server/index.js` — mounts the bridge MCP router before the app-wide 3 MB JSON parser, passes `requireJwtAuth` to the bridge API router, and attaches the WebSocket upgrade handler after `configureServerTimeouts(server)`.
+- `api/server/controllers/auth/LogoutController.js` — disconnects the authenticated user's desktop after processing the logout tokens. `LogoutController.spec.js` covers local and OpenID logout.
+- `api/models/index.js` — wraps the exported `deleteAllUserSessions` so password reset, account deletion, bans, and other callers share the same bridge teardown.
+- `packages/api/src/auth/sessionRevocation.ts` and `packages/api/src/auth/index.ts` — typed revocation callback and its export. Run `npm run build:api` before running the backend or its focused tests.
 
 Keys added or edited in those three locale files only: `com_auth_welcome_back`, `com_auth_create_account`, `com_ui_gars_welcome`, `com_ui_gars_footer`. Other languages fall back to English for the two new keys.
 
-New files for the desktop bridge, which a tag does not touch: `api/server/services/DesktopBridge/` (module, `tools.schema.json`, and `__tests__/`), `api/test/services/desktopBridgeHarness.js`, `scripts/desktop-bridge-fake-desktop.js`, `scripts/desktop-bridge-dump-tools.mjs`, and `docs/garschat/DESKTOP-BRIDGE.md`. They are plain CommonJS under `api/` so no package needs a rebuild. They rely on these upstream contracts; re-check them after a sync: `{{LIBRECHAT_USER_ID}}` in yaml MCP `headers` still forces a per-user connection (`requiresUserScopedConnection` in `packages/api/src/mcp/utils.ts`), `requireJwtAuth` (`api/server/middleware`), `limiterCache` and `registerShutdownTask` from `@librechat/api`, and the `ws` and `@modelcontextprotocol/sdk` dependencies.
+New files for the desktop bridge, which a tag does not touch: `api/server/services/DesktopBridge/` (module, `tools.schema.json`, and `__tests__/`), `api/test/services/desktopBridgeHarness.js`, `scripts/desktop-bridge-fake-desktop.js`, `scripts/desktop-bridge-dump-tools.mjs`, and `docs/garschat/DESKTOP-BRIDGE.md`. Re-check their upstream contracts after a sync. `{{LIBRECHAT_USER_ID}}` in YAML MCP `headers` forces a per-user connection (`requiresUserScopedConnection` in `packages/api/src/mcp/utils.ts`). The bridge also uses `requireJwtAuth` (`api/server/middleware`), `limiterCache` and `registerShutdownTask` from `@librechat/api`, and the `ws` and `@modelcontextprotocol/sdk` dependencies.
 
 ## Regenerating icons
 
