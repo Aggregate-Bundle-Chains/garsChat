@@ -30,6 +30,7 @@ const {
   resetPassword,
   setAuthTokens,
   registerUser,
+  issueAccessToken,
 } = require('~/server/services/AuthService');
 const {
   deleteAllUserSessions,
@@ -38,6 +39,7 @@ const {
   deleteSession,
   getUserById,
   findSession,
+  findRotatedSession,
   updateUser,
   deleteTokens,
 } = require('~/models');
@@ -211,6 +213,8 @@ const refreshLocalSession = createLocalRefreshHandler({
   userProjection: AUTH_REFRESH_USER_PROJECTION,
   getUserById,
   findSession,
+  findRotatedSession,
+  issueAccessToken,
   setAuthTokens,
   deleteAllUserSessions,
   deleteSession,
