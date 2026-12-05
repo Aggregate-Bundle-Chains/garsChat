@@ -47,14 +47,22 @@ const isCallResult = (value) =>
  * Builds the MCP server for one HTTP request, bound to the user named by the
  * trusted `X-Gars-User-Id` header. Tool calls only ever reach that user's desktop.
  */
-function buildServer({ registry, userId, logger, signal, serverVersion }) {
+function buildServer({ locator, userId, logger, signal, serverVersion }) {
   const server = new Server(
     { name: SERVER_NAME, version: serverVersion },
     { capabilities: { tools: {} }, instructions: INSTRUCTIONS },
   );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
-    const conn = registry.get(userId);
+    let conn;
+    try {
+      conn = await locator.lookup(userId);
+    } catch (error) {
+      logger.warn(
+        `[DesktopBridge] tools/list lookup failed (${error?.code ?? 'error'}); serving the static catalogue (user=${userId})`,
+      );
+      return { tools: staticCatalog.tools };
+    }
     if (!conn) {
       return { tools: staticCatalog.tools };
     }
@@ -75,7 +83,16 @@ function buildServer({ registry, userId, logger, signal, serverVersion }) {
   });
 
   server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
-    const conn = registry.get(userId);
+    let conn;
+    try {
+      conn = await locator.lookup(userId);
+    } catch (error) {
+      if (error instanceof DesktopBridgeError) {
+        logger.warn(`[DesktopBridge] tools/call lookup failed with ${error.code} (user=${userId})`);
+        return toolError(error.message);
+      }
+      throw error;
+    }
     if (!conn) {
       return toolError(NOT_CONNECTED_MESSAGE);
     }
@@ -117,14 +134,15 @@ function buildServer({ registry, userId, logger, signal, serverVersion }) {
  * unauthenticated bodies are never parsed.
  *
  * @param {object} params
- * @param {import('./registry').ConnectionRegistry} params.registry
+ * @param {{ lookup: (userId: string) => unknown }} params.locator - Local registry or cluster
+ *   coordinator; resolves the user's desktop connection (or a forwarding handle)
  * @param {object} params.logger
  * @param {() => string | undefined} [params.getSecret]
  * @param {number} params.maxBodyBytes
  * @param {string} [params.serverVersion]
  */
 function createMcpRouter({
-  registry,
+  locator,
   logger,
   maxBodyBytes,
   getSecret = () => process.env.GARS_DESKTOP_MCP_TOKEN,
@@ -174,7 +192,7 @@ function createMcpRouter({
   const handle = async (req, res) => {
     const userId = req.desktopBridgeUserId;
     const abort = new AbortController();
-    const server = buildServer({ registry, userId, logger, signal: abort.signal, serverVersion });
+    const server = buildServer({ locator, userId, logger, signal: abort.signal, serverVersion });
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

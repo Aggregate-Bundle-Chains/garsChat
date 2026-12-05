@@ -252,6 +252,7 @@ class DesktopConnection {
       this.options.logger.info(
         `[DesktopBridge] Desktop hello (user=${this.userId} gen=${this.generation} app=${this.app ?? '-'} version=${this.version ?? '-'})`,
       );
+      this.options.hooks?.hello?.(this);
       return;
     }
     if (isRequest) {
@@ -306,6 +307,14 @@ class DesktopConnection {
 }
 
 /**
+ * @typedef {object} RegistryHooks
+ * @property {(conn: DesktopConnection) => void} [accepted]
+ * @property {(conn: DesktopConnection) => void} [hello]
+ * @property {(conn: DesktopConnection, code: number) => void} [closed]
+ * @property {(conns: DesktopConnection[]) => void} [beat] - Live connections after a heartbeat round
+ */
+
+/**
  * Per-process registry: at most one live desktop per user. A newer successful
  * connection replaces the older one, which is closed with 4001 "replaced".
  */
@@ -318,6 +327,7 @@ class ConnectionRegistry {
    * @param {number} options.maxPayloadBytes
    * @param {number} options.maxPending
    * @param {() => number} options.now
+   * @param {RegistryHooks} [options.hooks] - Shared-state coordination (Redis mode only)
    */
   constructor(options) {
     this.options = options;
@@ -357,6 +367,7 @@ class ConnectionRegistry {
         conn.terminate();
       }
     }
+    this.options.hooks?.beat?.([...this.connections.values()].filter((conn) => !conn.closed));
   }
 
   /**
@@ -388,6 +399,7 @@ class ConnectionRegistry {
       method: 'bridge/welcome',
       params: { protocol: PROTOCOL, generation },
     });
+    this.options.hooks?.accepted?.(conn);
     return conn;
   }
 
@@ -398,6 +410,7 @@ class ConnectionRegistry {
     this.options.logger.info(
       `[DesktopBridge] Desktop disconnected (user=${conn.userId} gen=${conn.generation} code=${code})`,
     );
+    this.options.hooks?.closed?.(conn, code);
   }
 
   /** @returns {DesktopConnection | undefined} */

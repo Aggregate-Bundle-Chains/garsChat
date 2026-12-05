@@ -5,6 +5,17 @@ export interface ISession extends Document {
   expiration: Date;
   user: Types.ObjectId;
   tenantId?: string;
+  previousRefreshTokenHash?: string;
+  previousRefreshTokenExpiresAt?: Date;
+}
+
+export interface GenerateRefreshTokenOptions {
+  /**
+   * How long the refresh token being replaced stays valid after a rotation, so a
+   * concurrent refresh that raced with the same cookie can still be answered.
+   * `0` retires it immediately. Default: `DEFAULT_REFRESH_ROTATION_GRACE_MS`.
+   */
+  rotationGraceMs?: number;
 }
 
 export interface CreateSessionOptions {

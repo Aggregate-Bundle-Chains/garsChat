@@ -5,6 +5,8 @@ const {
   getTenantId,
   DEFAULT_SESSION_EXPIRY,
   DEFAULT_REFRESH_TOKEN_EXPIRY,
+  REFRESH_TOKEN_ROTATED,
+  DEFAULT_REFRESH_ROTATION_GRACE_MS,
 } = require('@librechat/data-schemas');
 const {
   ErrorTypes,
@@ -684,7 +686,12 @@ const setAuthTokens = async (userId, res, _session = null, req = null) => {
 
     if (session && session._id && session.expiration != null) {
       refreshTokenExpires = session.expiration.getTime();
-      refreshToken = await generateRefreshToken(session);
+      refreshToken = await generateRefreshToken(session, {
+        rotationGraceMs: math(
+          process.env.REFRESH_TOKEN_ROTATION_GRACE_MS,
+          DEFAULT_REFRESH_ROTATION_GRACE_MS,
+        ),
+      });
     } else {
       const result = await createSession(userId, { expiresIn });
       session = result.session;
@@ -707,9 +714,28 @@ const setAuthTokens = async (userId, res, _session = null, req = null) => {
 
     return token;
   } catch (error) {
-    logger.error('[setAuthTokens] Error in setting authentication tokens:', error);
+    /* A concurrent refresh rotated the session first; the refresh handler answers within grace. */
+    if (error?.code !== REFRESH_TOKEN_ROTATED) {
+      logger.error('[setAuthTokens] Error in setting authentication tokens:', error);
+    }
     throw error;
   }
+};
+
+/**
+ * Mints an access token (and CloudFront cookies) without rotating the refresh session or
+ * setting a refresh cookie. Used to answer a refresh that raced with a concurrent rotation.
+ * @param {String | ObjectId} userId
+ * @param {ServerResponse} res
+ * @param {ServerRequest | null} [req=null]
+ * @returns {Promise<string>}
+ */
+const issueAccessToken = async (userId, res, req = null) => {
+  const user = await getUserById(userId);
+  const sessionExpiry = math(process.env.SESSION_EXPIRY, DEFAULT_SESSION_EXPIRY);
+  const token = await generateToken(user, sessionExpiry);
+  setCloudFrontAuthCookies(req, res, user, { userId: user?._id ?? userId });
+  return token;
 };
 
 const resolveOpenIDAuthTokenOptions = (optionsOrUserId, existingRefreshToken, tenantId) => {
@@ -992,6 +1018,7 @@ module.exports = {
   verifyEmail,
   registerUser,
   setAuthTokens,
+  issueAccessToken,
   resetPassword,
   clearOpenIDAuthTokens,
   getOpenIDAppAuthToken,

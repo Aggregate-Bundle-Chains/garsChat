@@ -16,6 +16,32 @@ const originOf = (value) => {
   }
 };
 
+/**
+ * Sub-path the deployment is served under, derived like the HTML base href in
+ * `api/server/index.js`: the pathname of `DOMAIN_CLIENT`, else of `DOMAIN_SERVER`,
+ * without a trailing slash. `''` for a root deployment.
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {string}
+ */
+const deploymentBasePath = (env = process.env) => {
+  for (const value of [env.DOMAIN_CLIENT, env.DOMAIN_SERVER]) {
+    if (!value) {
+      continue;
+    }
+    let pathname;
+    try {
+      pathname = new URL(value).pathname;
+    } catch {
+      continue;
+    }
+    const trimmed = pathname.replace(/\/+$/, '');
+    if (trimmed) {
+      return trimmed;
+    }
+  }
+  return '';
+};
+
 /** Origins a browser may present: the deployment's own client and server URLs. */
 const defaultAllowedOrigins = () =>
   [process.env.DOMAIN_CLIENT, process.env.DOMAIN_SERVER].map(originOf).filter(Boolean);
@@ -85,6 +111,7 @@ const extractTicket = (req) => {
  * @param {object} params.logger
  * @param {number} params.maxPayloadBytes
  * @param {() => string[]} [params.allowedOrigins]
+ * @param {string} [params.basePath] - Deployment sub-path; the WebSocket is accepted with and without it
  */
 function createUpgradeHandler({
   tickets,
@@ -92,7 +119,10 @@ function createUpgradeHandler({
   logger,
   maxPayloadBytes,
   allowedOrigins = defaultAllowedOrigins,
+  basePath = '',
 }) {
+  /* A proxy may strip the sub-path or pass it through. */
+  const paths = new Set([WS_PATH, `${basePath}${WS_PATH}`]);
   const wss = new WebSocketServer({
     noServer: true,
     maxPayload: maxPayloadBytes,
@@ -108,7 +138,7 @@ function createUpgradeHandler({
    */
   const handleUpgrade = (req, socket, head) => {
     const pathname = (req.url ?? '').split('?')[0];
-    if (pathname !== WS_PATH) {
+    if (!paths.has(pathname)) {
       return false;
     }
     socket.on('error', () => {
@@ -134,15 +164,32 @@ function createUpgradeHandler({
       rejectUpgrade(socket, error[0], error[1]);
       return true;
     }
+    const complete = (claims) => {
+      if (!claims) {
+        logger.warn(
+          '[DesktopBridge] Rejected WebSocket upgrade: invalid, expired or reused ticket',
+        );
+        rejectUpgrade(socket, 401, 'Unauthorized');
+        return;
+      }
+      if (socket.destroyed) {
+        return;
+      }
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        registry.accept(ws, claims);
+      });
+    };
     const claims = tickets.redeem(ticket);
-    if (!claims) {
-      logger.warn('[DesktopBridge] Rejected WebSocket upgrade: invalid, expired or reused ticket');
-      rejectUpgrade(socket, 401, 'Unauthorized');
+    if (typeof claims?.then !== 'function') {
+      complete(claims);
       return true;
     }
-
-    wss.handleUpgrade(req, socket, head, (ws) => {
-      registry.accept(ws, claims);
+    /* Redis mode: the ticket lives in shared state. */
+    claims.then(complete, (error) => {
+      logger.warn('[DesktopBridge] Could not redeem a WebSocket ticket from Redis', {
+        name: error?.name,
+      });
+      rejectUpgrade(socket, 503, 'Desktop bridge temporarily unavailable');
     });
     return true;
   };
@@ -150,4 +197,10 @@ function createUpgradeHandler({
   return { wss, handleUpgrade };
 }
 
-module.exports = { createUpgradeHandler, extractTicket, WS_PATH, TICKET_PROTOCOL_PREFIX };
+module.exports = {
+  createUpgradeHandler,
+  deploymentBasePath,
+  extractTicket,
+  WS_PATH,
+  TICKET_PROTOCOL_PREFIX,
+};

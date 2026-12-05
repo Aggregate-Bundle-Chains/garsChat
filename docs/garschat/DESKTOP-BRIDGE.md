@@ -18,7 +18,7 @@
                      DesktopBridge MCP 端点（无状态 Streamable HTTP）
                                    │ 按 X-Gars-User-Id 查找该用户的桌面连接
                                    v
-                     ConnectionRegistry（进程内，每用户最多一台桌面）
+                     ConnectionRegistry（每用户最多一台桌面；USE_REDIS 时跨实例路由，见第 7 节）
                                    ^
                                    │ WebSocket（桌面端主动拨出）
                                    │ GET /api/desktop-bridge/ws + 一次性票据
@@ -43,9 +43,11 @@ Agent 工具调用 write_file
 
 ```text
 api/server/services/DesktopBridge/
-├── index.js            装配：createDesktopBridge()、进程单例、attach(server)
-├── tickets.js          一次性票据（只保存 SHA-256 摘要）
-├── registry.js         连接注册表、待处理请求表、心跳
+├── index.js            装配：createDesktopBridge()、进程单例、attach(server)、disconnectUser
+├── tickets.js          一次性票据（只保存 SHA-256 摘要）；SharedTicketStore 为 Redis 版
+├── registry.js         连接注册表、待处理请求表、心跳（带多实例钩子）
+├── cluster.js          多实例协调：归属记录、跨实例 RPC、替换和注销广播（USE_REDIS）
+├── redisStore.js       BridgeStore 的 ioredis 实现（Lua 原子操作、频道前缀）
 ├── upgrade.js          WebSocket 升级校验（路径、Origin、票据、子协议）
 ├── mcp.js              /mcp 端点（MCP SDK Server + 转发）
 ├── routes.js           /ticket、/status、/ws(426)
@@ -58,7 +60,7 @@ scripts/desktop-bridge-dump-tools.mjs    从桌面仓库刷新/校验 tools.sche
 
 ## 2. 线协议
 
-协议名：`gars-desktop-bridge.v1`。以下路径都相对于 gars 后端根地址（与网页同源，例如 `https://chat.example.com`）。若部署在子路径下由反向代理剥离前缀，桌面端应在前面加上该前缀。
+协议名：`gars-desktop-bridge.v1`。以下 HTTP 路径都相对于 gars 的部署根地址：源加子路径，例如 `https://chat.example.com` 或 `https://example.com/gars`（子路径规则见 2.9）。票据响应中的 `wsPath` 已包含子路径，直接拼在源后面即可。
 
 ### 2.1 取得访问令牌
 
@@ -71,6 +73,15 @@ Cookie: refreshToken=...; token_provider=...
 
 成功时返回 `200 {"token":"<访问令牌>","user":{...}}`；未登录时不返回 `token`。访问令牌只在主进程内存中使用，不写盘、不写日志、不交给任何渲染进程。
 
+**刷新竞争。** 聊天页面和桌面端共用同一个 `refreshToken` cookie，而每次刷新都会轮换它。两个刷新同时带着同一个 cookie 到达时：
+
+- 服务端用比较并交换（CAS）轮换会话：只有一个请求成功轮换并下发新 cookie。
+- 另一个请求（CAS 失败，或晚到且旧 cookie 刚被轮换）在宽限期内（`REFRESH_TOKEN_ROTATION_GRACE_MS`，默认 20 秒）仍得到 `200 {token, user}`，但**不轮换、不下发 refresh cookie**，因此两方最终都使用胜者写入共享 cookie 罐的那一个刷新令牌，不会产生互相失效的两个会话。
+- 只有最近一次被替换的令牌享有宽限；宽限期过后、会话被撤销（改密码、注销、封禁等）后，旧令牌照常返回 `401`。注销时出示刚被轮换的 cookie 也会删除该会话。
+- 桌面端在刷新得到 `401`（signed-out）时等待约 1.5 秒后**只重试一次**（`session.fetch` 会重新读取共享 cookie 罐，页面可能已写入新 cookie）；第二次仍是 `401` 才视为未登录。
+
+宽限的代价：在宽限期内，持有刚被替换的 cookie 的一方可以再取得一个访问令牌（有效期 `SESSION_EXPIRY`），但拿不到新的刷新令牌。
+
 ### 2.2 申请票据
 
 ```http
@@ -82,10 +93,12 @@ Authorization: Bearer <访问令牌>
 {"ticket":"<43 个 base64url 字符>","wsPath":"/api/desktop-bridge/ws","expiresIn":60}
 ```
 
+子路径部署时 `wsPath` 为 `"/gars/api/desktop-bridge/ws"` 这样的形式。
+
 - 票据为 32 字节随机数的 base64url 编码，绑定 `{userId, tenantId, issuedAt}`，**60 秒内有效，只能兑换一次**。服务端只保存其 SHA-256 摘要。
-- 每个用户最多同时保留 5 张未兑换票据，超出时最早的一张作废。
+- 每个用户最多同时保留 5 张未兑换票据，超出时最早的一张作废（单进程模式；Redis 模式下由限速约束，见第 7 节）。
 - 限速：每个用户每分钟 10 次，超出返回 `429 {"error":"..."}`（部署启用 Redis 时限速计数在 Redis 中）。
-- 未登录或令牌无效：`401`。响应带 `Cache-Control: no-store`。
+- 未登录或令牌无效：`401`。Redis 模式下共享状态不可用：`503`。响应带 `Cache-Control: no-store`。
 
 ### 2.3 WebSocket 握手
 
@@ -108,6 +121,7 @@ Sec-WebSocket-Protocol: gars-desktop-bridge.v1
 | `400` | 子协议列表不含 `gars-desktop-bridge.v1` |
 | `401` | 缺少票据、票据格式错误、未知、已过期或已被使用；两处票据不一致；多个 `Authorization` 头 |
 | `403` | `Origin` 不是本部署的源（含 `null`），或有多个 `Origin` 头 |
+| `503` | Redis 模式下无法读取共享票据 |
 
 Origin 检查在兑换票据之前进行，被 Origin 拒绝的票据仍可使用。其他所有失败都会消耗票据。桌面端每次重连都要先申请新票据。
 
@@ -117,7 +131,7 @@ Origin 检查在兑换票据之前进行，被 Origin 拒绝的票据仍可使�
 
 **服务端 → 桌面端**
 
-1. 连接建立后服务端立即发送欢迎通知。`generation` 是本进程内单调递增的连接代次：
+1. 连接建立后服务端立即发送欢迎通知。`generation` 是接受该连接的进程内单调递增的连接代次（多实例时不同实例的代次可能相同，归属由“实例 + 代次”确定）：
 
    ```json
    {"jsonrpc":"2.0","method":"bridge/welcome","params":{"protocol":"gars-desktop-bridge.v1","generation":7}}
@@ -183,6 +197,7 @@ Origin 检查在兑换票据之前进行，被 Origin 拒绝的票据仍可使�
 | `1000` | — | 正常关闭（任一方） | 桌面端主动关闭时不重连 |
 | `1001` | `server shutting down` | 服务端进程退出 | 退避后重连 |
 | `1006` | — | 无关闭帧：网络中断、心跳超时被服务端终止 | 退避后重连 |
+| `1011` | `bridge state unavailable` | Redis 模式下无法写入归属记录 | 退避后重连 |
 | `4001` | `replaced` | 同一账号的另一台桌面（或本机另一个实例）已接管 | **不要自动重连**，提示用户“已在其他设备上连接”；由用户手动重连，避免两台设备互相踢下线 |
 | `4003` | `signed out` | 用户注销或服务端撤销用户会话 | 重新取得访问令牌；取不到时提示用户重新登录 |
 | `4008` | 违规原因 | 协议违规（非 JSON、二进制帧、批处理、hello 协议不符、响应格式错误、过多未知 `id`） | 视为程序错误，记录本地日志；以较长退避重连 |
@@ -207,7 +222,16 @@ Authorization: Bearer <访问令牌>
 {"connected":false,"generation":null,"connectedAt":null,"app":null,"version":null}
 ```
 
-只返回调用者本人的连接。多实例部署时只反映处理该请求的实例（第 7 节）。
+只返回调用者本人的连接。Redis 模式下任何实例都按共享归属记录报告（桌面连在其他实例上也显示 `connected: true`）；共享状态不可用时返回 `503`，不会误报“未连接”。
+
+### 2.9 子路径部署
+
+gars bot 可以部署在子路径下（`DOMAIN_CLIENT` 或 `DOMAIN_SERVER` 带路径，例如 `https://example.com/gars`）。
+
+- 服务端子路径 = `DOMAIN_CLIENT` 的路径（去掉末尾 `/`），为空时取 `DOMAIN_SERVER` 的路径。与 `api/server/index.js` 改写 HTML `base href` 的规则一致。
+- 票据响应的 `wsPath` 为 `{子路径}/api/desktop-bridge/ws`。
+- 升级处理同时接受 `/api/desktop-bridge/ws`（代理剥离前缀）和 `{子路径}/api/desktop-bridge/ws`（代理保留前缀）。
+- 桌面端：服务器地址中的子路径保留（`https://example.com/gars/c/new` 中 `/c/...` 等客户端路由段被去掉，得到 `/gars`）。刷新和票据请求发往 `{源}{子路径}/api/...`。WebSocket 地址 = 源 + 票据 `wsPath`；若 `wsPath` 不含子路径（旧服务端）则补上，已含则不重复；不是合法桥接路径的 `wsPath` 被忽略。非环回地址仍要求 `https`/`wss`。
 
 ## 3. 服务端 MCP 端点
 
@@ -244,6 +268,7 @@ Authorization: Bearer <访问令牌>
 | `DESKTOP_REQUEST_TOO_LARGE` | `The tool call is too large to send to the desktop.` |
 | `DESKTOP_REMOTE_ERROR` | 桌面端 JSON-RPC `error.message`（截断到 500 字符） |
 | `DESKTOP_BAD_RESPONSE` | `The desktop returned an invalid tool result.` |
+| `DESKTOP_BRIDGE_UNAVAILABLE` | `The desktop bridge is temporarily unavailable on the server. Try again shortly.`（仅 Redis 模式，共享状态不可用） |
 
 LibreChat 侧请求被中止（HTTP 连接关闭）时，服务端向桌面发送 `notifications/cancelled`（`reason: "cancelled"`）。
 
@@ -279,6 +304,7 @@ mcpSettings:
 - `requiresOAuth: false` 跳过 OAuth 自动探测（端点对缺少凭据的请求返回 `401 WWW-Authenticate: Bearer`，自动探测会误判为需要 OAuth）。
 - `mcpSettings.allowedAddresses` 放行后端访问自身环回地址（SSRF 防护默认阻止）。改端口时，`url` 和这里要一起改。
 - `timeout: 300000` 与服务端每次调用的默认超时相同，大于桌面端 120 秒的确认等待。
+- 子路径部署时，`url` 仍可保持环回地址 `http://127.0.0.1:3080/api/desktop-bridge/mcp`：后端直接访问自己，不经过加前缀的反向代理。只有把 `url` 改成公网子路径地址（例如 `https://example.com/gars/api/desktop-bridge/mcp`）时才需要带前缀，此时 `mcpSettings.allowedAddresses` 要改为该主机和端口（例如 `example.com:443`），且公网代理必须放行这个路径（第 4.3 节建议默认拒绝它，只在确有需要时放行）。
 
 LibreChat 的 `endpoints.agents.toolApproval` 仍可作为聊天内的额外审批；桌面端的原生确认框始终独立执行。
 
@@ -289,6 +315,8 @@ LibreChat 的 `endpoints.agents.toolApproval` 仍可作为聊天内的额外审�
 | `GARS_DESKTOP_MCP_TOKEN` | **仅后端使用**的共享密钥，至少 16 个字符。LibreChat MCP 客户端用它调用 `/api/desktop-bridge/mcp`。未设置时端点返回 `503`。桌面端（阶段 3）不需要它。生成方法见 `.env.example`。 |
 | `GARS_DESKTOP_BRIDGE_CALL_TIMEOUT_MS` | 可选。每次转发调用的超时，默认 `300000`。 |
 | `GARS_DESKTOP_BRIDGE_MAX_PAYLOAD_BYTES` | 可选。WebSocket 单帧上限和 `/mcp` 请求体上限，默认 `16777216`（16 MiB）。 |
+| `USE_REDIS`、`REDIS_URI`、`REDIS_KEY_PREFIX`、`USE_REDIS_CLUSTER`、`REDIS_CA` 等 | LibreChat 现有的 Redis 设置。`USE_REDIS=true` 时启用多实例模式（第 7 节），无需新增变量。 |
+| `REFRESH_TOKEN_ROTATION_GRACE_MS` | 可选。刷新令牌轮换后旧令牌的宽限期，默认 `20000`，`0` 关闭（第 2.1 节）。 |
 
 阶段 1（同机环回）中桌面端也读取同名的 `GARS_DESKTOP_MCP_TOKEN` 作为环回端口的令牌。两种模式不要同时配置同一个 `gars-local-fs` 名称；阶段 3 的配置不连接桌面端口。
 
@@ -306,7 +334,7 @@ LibreChat 的 `endpoints.agents.toolApproval` 仍可作为聊天内的额外审�
 - **浏览器**：网页无法使用票据以外的方式建立桥接连接；带外来 `Origin` 的升级被拒绝；`/mcp` 拒绝任何带 `Origin` 的请求。聊天窗口本身从不接触票据。
 - **授权和写入确认**：由桌面端 `src/core` 强制执行（授权目录、路径沙箱、忽略规则、每次写入的原生确认框、只读授权直接拒绝）。服务端不做文件访问判断，也没有任何服务器本地文件回退。
 - **日志**：记录连接、断开、替换、心跳超时和失败的错误码（含 userId 和代次）。**不记录**票据、访问令牌、`GARS_DESKTOP_MCP_TOKEN`、工具参数或文件内容。
-- **会话结束**：注销流程清理浏览器会话时，以及 `deleteAllUserSessions` 成功完成时（包括密码重置、删除账号、封禁和双因素认证触发的会话撤销），服务端以 `4003 signed out` 关闭该账号的桌面连接，同时使该账号未兑换的票据失效。该操作在处理请求的 API 进程内生效。
+- **会话结束**：注销流程清理浏览器会话时，以及 `deleteAllUserSessions` 成功完成时（包括密码重置、删除账号、封禁和双因素认证触发的会话撤销），服务端以 `4003 signed out` 关闭该账号的桌面连接，同时使该账号未兑换的票据失效。Redis 模式下通过广播在所有实例上生效，票据通过递增用户的票据纪元作废。
 
 ## 6. 限制
 
@@ -328,14 +356,30 @@ LibreChat 的 `endpoints.agents.toolApproval` 仍可作为聊天内的额外审�
 
 ## 7. 多实例部署
 
-票据、连接注册表和待处理请求表都只存在于**单个进程内**。多副本部署时，票据申请、WebSocket 和 LibreChat 对 `/mcp` 的调用可能落在不同实例上，导致票据无效、工具调用找不到桌面，以及单活替换只在一个实例上生效。
+不启用 Redis（默认）时，票据、连接注册表和待处理请求表都只存在于**单个进程内**，行为与之前完全相同；请以单个 API 进程运行。
 
-可选方案（均**未实现**）：
+`USE_REDIS=true`（并按 LibreChat 的方式配置 `REDIS_URI`、`REDIS_KEY_PREFIX`、集群和 TLS）时，桥接自动进入多实例模式，复用 `@librechat/api` 导出的共享 `ioredisClient`，另外用 `createIoRedisSubscriber` 复制一个专用订阅连接（不在命令连接上订阅）。
 
-1. 按用户粘性路由（例如按会话 cookie 或用户 ID 哈希），并让 MCP 的 `url` 指向本实例（`127.0.0.1`）。即便如此，`/mcp` 也必须落在持有该用户 WebSocket 的实例上，所以这只在单实例或严格的按用户粘性时成立。
-2. 基于 Redis 的注册表：票据存 Redis（`SET NX PX`，兑换用 `GETDEL`），连接归属记录在 Redis，工具调用通过 pub/sub 转发到持有连接的实例，单活替换通过广播通知旧实例关闭连接。
+```text
+实例 A（收到 /mcp）                Redis                        实例 B（持有桌面 WebSocket）
+lookup(U) ── GET owner ─────────> {B, gen 3}
+publish instance:B {rpc, id} ───> 频道 ───────────────────────> conn.request('tools/call')
+                                                                 └─ 桌面端确认/执行
+<── 频道 instance:A {result, id} <─────────────────────────────── publish
+```
 
-当前请以单个 API 进程运行（gars bot 的默认部署方式就是单进程）。
+- **实例 ID**：每个进程启动时生成 UUID。
+- **票据**：`desktop-bridge:ticket:<sha256>` 存 JSON 声明，`PX` 60 秒；兑换用 Lua（GET + DEL）原子取出，所以在 A 签发的票据可以在 B 兑换且只能兑换一次。撤销：递增 `desktop-bridge:{<userId>}:ticket-epoch`（TTL 为票据有效期的两倍），签发时记录纪元，兑换时纪元不同即拒绝。每用户 5 张的上限不在 Redis 中执行，由每用户每分钟 10 次的 Redis 限速约束。
+- **归属**：`desktop-bridge:{<userId>}:owner` 存 `{instanceId, generation, connectedAt, app, version}`，TTL `max(3 × 心跳间隔, 90 秒)`。接受连接时用 Lua 交换写入并取回旧记录；hello 和每次心跳只在“实例 + 代次”仍匹配时刷新（Lua 比较后写入）；连接关闭时只在仍匹配时删除。心跳发现记录丢失会重新写入（`SET NX`）；发现记录已属于其他连接则以 `4001` 关闭本地连接（补偿丢失的广播）。
+- **路由**：`/mcp` 和 `/status` 先读归属记录。属于本实例时走本地连接；属于其他实例时把 JSON-RPC 请求发布到 `<前缀>desktop-bridge:instance:<id>`，持有者在本地 `request()` 后把结果或错误码发布回请求方的频道。超时、取消（转发 `cancel`，持有者向桌面发送 `notifications/cancelled`）和断线返回与单进程相同的错误码。请求方另加 5 秒等待余量；持有实例崩溃时请求方在超时后得到 `DESKTOP_TIMEOUT`。
+- **替换**：新连接写入归属后向旧持有实例发布 `close`（`4001 replaced`，带旧代次，避免误关更新的连接）。
+- **注销和会话撤销**：在广播频道 `<前缀>desktop-bridge:broadcast` 发布 `close`（`4003 signed out`），每个实例关闭本地连接；同时递增票据纪元。
+- **关闭进程**：本实例的连接以 `1001` 关闭并释放归属，订阅连接断开。
+- **Redis 故障**：不会假装“桌面未连接”。`/status`、`/ticket` 返回 `503`；`tools/call` 返回工具错误 `DESKTOP_BRIDGE_UNAVAILABLE`（“The desktop bridge is temporarily unavailable on the server. Try again shortly.”）；`tools/list` 改用静态目录；握手兑换票据失败返回 `503`；接受连接时无法写入归属则以 `1011` 关闭。
+- **前缀和集群**：键由 ioredis 的 `keyPrefix`（`REDIS_KEY_PREFIX::`）自动加前缀，每用户键带 `{userId}` 哈希标签以便 Lua 脚本落在同一槽位。ioredis 不给频道加前缀，所以频道名自行加上同样的前缀。`PUBLISH` 在集群中广播到所有节点。
+- **负载**：转发的请求和结果经 Redis pub/sub 传递，最大可到 16 MiB。Redis 默认的 pub/sub 客户端输出缓冲软限制是 8 MB/60 秒，大量大文件读写时可能断开订阅连接，必要时调高 `client-output-buffer-limit pubsub`。
+
+测试用进程内的假 `BridgeStore`（`api/test/services/desktopBridgeMemoryStore.js`）把两个 `createDesktopBridge()` 连成两个实例；`redisStore.spec.js` 在本机 `127.0.0.1:6379`（或 `DESKTOP_BRIDGE_TEST_REDIS_URI`）有 Redis 时对 Lua 脚本做真实验证，没有时跳过。
 
 ## 8. 静态工具目录
 
@@ -356,7 +400,9 @@ node scripts/desktop-bridge-dump-tools.mjs ..\garsChat-desktop           # 重�
 
 ```powershell
 cd api
-npx jest server/services/DesktopBridge server/controllers/auth/LogoutController.spec.js
+npx jest server/services/DesktopBridge server/controllers/auth/LogoutController.spec.js server/controllers/AuthController.spec.js
+cd ..\packages\api
+npx jest src/auth/localRefresh.grace.spec.ts   # 需要先 npm run build:data-schemas
 ```
 
 测试在 `127.0.0.1` 随机端口启动进程内 express 服务器，使用假的会话中间件，用 `scripts/desktop-bridge-fake-desktop.js` 作为桌面端，用真实的 MCP SDK 客户端调用 `/mcp`。不连接数据库，不启动或停止任何 gars bot 服务。覆盖：
@@ -366,6 +412,9 @@ npx jest server/services/DesktopBridge server/controllers/auth/LogoutController.
 - 注册表：替换（`4001`）及待处理请求失败、乱序响应匹配、未知和重复 `id`、桌面端 JSON-RPC 错误、超时和 `notifications/cancelled`、中止、断线后不重放、并发上限、帧大小上限、各种 `4008`、`4003`、心跳、关闭时 `1001`。
 - 会话结束：本地及 OpenID 注销接入、会话撤销后以 `4003 signed out` 关闭连接、正在执行的请求失败、未兑换票据作废、其他用户连接和票据保留。
 - MCP 端点：`503`、`401`、`400`、`403`、`405`、`413`；超过 3 MB 的写入；静态和转发的 `tools/list`；`tools/call` 只到达调用者本人的桌面；无桌面错误；跨用户隔离；断线、超时和非法结果。
+- 多实例（`cluster.spec.js`，两个实例共享假 Redis）：A 签发、B 兑换且只能一次；A 上的 MCP 和 `request()` 到达 B 上的桌面（含桌面 JSON-RPC 错误码）；B 上新连接以 `4001` 关闭 A 上的旧连接；A 上注销以 `4003` 关闭 B 上的桌面并作废票据；A 报告 B 上的连接状态；转发调用的断线、取消、超时错误码；Redis 故障时 `503` 和 `DESKTOP_BRIDGE_UNAVAILABLE`；心跳修复丢失的归属并让位于更新的连接；无 Redis 时保持进程内行为。
+- 子路径（`basePath.spec.js`）：子路径推导规则；`wsPath` 带子路径；带和不带子路径的升级都被接受；其他路径不处理且不消耗票据。
+- 刷新宽限（`packages/api/src/auth/localRefresh.grace.spec.ts`，真实 MongoDB 内存实例）：同一 cookie 的两个并发刷新都成功且只轮换一次；新 cookie 可继续刷新；宽限期过后旧 cookie 失败；只有最近被替换的令牌有宽限；宽限为 0 时立即失效；注销出示刚轮换的 cookie 也删除会话；撤销后没有宽限。
 
 手工联调（使用已运行的后端；脚本只打印请求的方法和工具名，写入默认被拒绝）：
 
@@ -379,6 +428,6 @@ node scripts/desktop-bridge-fake-desktop.js --server http://127.0.0.1:3080
 ## 10. 已知缺口
 
 - 已建立的连接可以持续到访问令牌过期之后。新票据的签发继续使用 LibreChat 的 `requireJwtAuth`，访问令牌是否仍被接受取决于现有鉴权规则。
-- 多实例共享状态未实现（第 7 节）。
+- 多实例模式还没有在真实 Redis 和多副本部署上联调（测试使用假存储；真实 Redis 的 Lua 测试在本机无 Redis 时跳过）。持有实例崩溃时，转发中的调用要等到超时才失败。
 - 桌面端的出站传输由 RUN 6 实现，本次只用假桌面验证。真实桌面与真实 LibreChat Agent 的端到端联调尚未进行。
-- 子路径部署（`DOMAIN_CLIENT` 带路径）时，桌面端需要自行在 `wsPath` 前加前缀。
+- 刷新宽限只覆盖本地（LibreChat 自管）登录；OpenID 刷新路径不变。
