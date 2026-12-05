@@ -109,7 +109,9 @@ const { jwtLogin, ldapLogin, passportLogin } = require('~/strategies');
 const { startExpiredFileSweep } = require('./services/Files/process');
 const { checkMigrations } = require('./services/start/migration');
 const optionalJwtAuth = require('./middleware/optionalJwtAuth');
+const requireJwtAuth = require('./middleware/requireJwtAuth');
 const initializeMCPs = require('./services/initializeMCPs');
+const desktopBridge = require('./services/DesktopBridge');
 const { configureSubagentTaskRouting } = require('./services/Endpoints/agents/subagentThreadStore');
 const configureSocialLogins = require('./socialLogins');
 const createSpaFallback = require('./utils/fallback');
@@ -389,6 +391,8 @@ const startServer = async () => {
   app.use('/api/agents/chat', agentStartupIngressMiddleware);
   app.use(metricsMiddleware);
   app.use(noIndex);
+  /* gars: before the 3mb JSON parser; it parses its own authenticated body. */
+  app.use('/api/desktop-bridge/mcp', desktopBridge.mcpRouter());
   app.use(excludeRumBodyParser(express.json({ limit: '3mb' })));
   app.use(excludeRumBodyParser(express.urlencoded({ extended: true, limit: '3mb' })));
   app.use(handleJsonParseError);
@@ -503,6 +507,7 @@ const startServer = async () => {
 
   app.use('/api/tags', routes.tags);
   app.use('/api/mcp', routes.mcp);
+  app.use('/api/desktop-bridge', desktopBridge.apiRouter({ requireJwtAuth }));
   app.use('/api/rum', routes.rum);
 
   app.use('/metrics', metricsRouter);
@@ -604,6 +609,7 @@ const startServer = async () => {
   });
 
   configureServerTimeouts(server);
+  desktopBridge.attach(server);
   logger.info('HTTP server timeout configuration', {
     keepAliveTimeout: server.keepAliveTimeout,
     keepAliveTimeoutBuffer: server.keepAliveTimeoutBuffer,

@@ -10,6 +10,7 @@ const { logoutUser } = require('~/server/services/AuthService');
 const { deleteAllRefreshTokenBridges } = require('~/server/services/RefreshTokenBridge');
 const { revokeOpenIDRefreshTokenChain } = require('~/server/services/OpenIDRefreshRecovery');
 const { getOpenIdConfig } = require('~/strategies');
+const { disconnectUser } = require('~/server/services/DesktopBridge');
 
 /** Parses and validates OPENID_MAX_LOGOUT_URL_LENGTH, returning defaultValue on invalid input */
 function parseMaxLogoutUrlLength(defaultValue = 2000) {
@@ -29,6 +30,7 @@ function parseMaxLogoutUrlLength(defaultValue = 2000) {
 }
 
 const logoutController = async (req, res) => {
+  const userId = req.user?.id ?? req.user?._id?.toString?.();
   const parsedCookies = req.headers.cookie ? cookies.parse(req.headers.cookie) : {};
   const isOpenIdUser = req.user?.openidId != null && req.user?.provider === 'openid';
 
@@ -51,7 +53,6 @@ const logoutController = async (req, res) => {
 
   try {
     if (isOpenIdUser) {
-      const userId = req.user?.id ?? req.user?._id?.toString?.();
       const refreshIdentity = {
         appUserId: userId,
         openidSubject: req.session?.openidTokens?.openidSubject ?? req.user?.openidId,
@@ -88,6 +89,7 @@ const logoutController = async (req, res) => {
     }
     const { status, message } = logout;
 
+    disconnectUser(userId);
     res.clearCookie('refreshToken');
     res.clearCookie('openid_access_token');
     res.clearCookie('openid_id_token');
@@ -95,7 +97,7 @@ const logoutController = async (req, res) => {
     res.clearCookie('token_provider');
     clearSessionHintCookie(res);
     clearCloudFrontCookies(res, {
-      userId: req.user?.id ?? req.user?._id?.toString?.(),
+      userId,
       tenantId: req.user?.tenantId,
     });
     const response = { message };

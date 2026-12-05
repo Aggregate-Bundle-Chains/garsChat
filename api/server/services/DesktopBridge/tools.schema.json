@@ -1,0 +1,249 @@
+{
+  "$comment": "Static copy of the gars bot desktop tool catalogue (tools/list). Served by /api/desktop-bridge/mcp when the user has no desktop connected. Refresh: see docs/garschat/DESKTOP-BRIDGE.md, section 8.",
+  "source": {
+    "app": "gars bot desktop",
+    "version": "0.1.0",
+    "generatedAt": "2026-12-05"
+  },
+  "tools": [
+    {
+      "name": "list_allowed_directories",
+      "title": "List allowed directories",
+      "description": "List the local folders the user has granted to the assistant, with their access level (read or read-write). Call this first; every other tool only works inside these folders.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "List allowed directories",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_directory",
+      "title": "List directory",
+      "description": "List files and subdirectories of a directory inside an allowed folder. Entries are prefixed with [DIR], [FILE] or [LINK]. Ignored entries (.git, node_modules, secrets) are hidden.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path inside one of the allowed directories"
+          }
+        },
+        "required": ["path"],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "List directory",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "read_text_file",
+      "title": "Read text file",
+      "description": "Read a text file inside an allowed folder (UTF-8; UTF-16 with BOM is supported). Binary files and files above the size limit are refused. Use head or tail (not both) to read only the first/last N lines.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path inside one of the allowed directories"
+          },
+          "head": {
+            "description": "If set, return only the first N lines",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "tail": {
+            "description": "If set, return only the last N lines",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["path"],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Read text file",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "write_file",
+      "title": "Write file",
+      "description": "Create a new file or completely overwrite an existing file inside a read-write folder. The parent directory must exist. The user must confirm every write on their computer; a denied write leaves the file unchanged.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path inside one of the allowed directories"
+          },
+          "content": {
+            "type": "string",
+            "description": "Full UTF-8 text content; replaces the file if it exists"
+          }
+        },
+        "required": ["path", "content"],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Write file",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "edit_file",
+      "title": "Edit file",
+      "description": "Make exact text replacements in an existing text file inside a read-write folder and return a unified diff. Each oldText must match exactly once (whitespace and line breaks included; LF in oldText also matches CRLF files). With dryRun=true only the diff is returned. Otherwise the user must confirm the change on their computer; a denied edit leaves the file unchanged.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path inside one of the allowed directories"
+          },
+          "edits": {
+            "minItems": 1,
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "oldText": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Exact text to replace; must occur exactly once in the file (after previous edits)"
+                },
+                "newText": {
+                  "type": "string",
+                  "description": "Replacement text"
+                }
+              },
+              "required": ["oldText", "newText"],
+              "additionalProperties": false
+            },
+            "description": "Replacements applied in order"
+          },
+          "dryRun": {
+            "description": "If true, only return the diff; nothing is written and the user is not asked",
+            "type": "boolean"
+          }
+        },
+        "required": ["path", "edits"],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Edit file",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "create_directory",
+      "title": "Create directory",
+      "description": "Create a directory (and missing parents) inside a read-write folder. Succeeds silently if it already exists. Requires user confirmation when something is created.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path inside one of the allowed directories"
+          }
+        },
+        "required": ["path"],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Create directory",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "search_files",
+      "title": "Search files",
+      "description": "Recursively search for files and directories by name below a directory inside an allowed folder. Results are bounded; symlinks are not followed; ignored paths are skipped.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path inside one of the allowed directories"
+          },
+          "pattern": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "Case-insensitive name substring, or glob (* and ?). A pattern containing \"/\" is matched against the relative path (\"**\" crosses directories)."
+          },
+          "excludePatterns": {
+            "description": "Glob patterns (name or relative path) to skip",
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 256
+            }
+          }
+        },
+        "required": ["path", "pattern"],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Search files",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    }
+  ]
+}

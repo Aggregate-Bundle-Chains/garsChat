@@ -7,6 +7,7 @@ const mockGetOpenIdConfig = jest.fn();
 const mockClearCloudFrontCookies = jest.fn();
 const mockDeleteAllRefreshTokenBridges = jest.fn();
 const mockRevokeOpenIDRefreshTokenChain = jest.fn();
+const mockDisconnectUser = jest.fn();
 
 jest.mock('cookie');
 jest.mock('@librechat/api', () => ({
@@ -27,6 +28,9 @@ jest.mock('~/server/services/RefreshTokenBridge', () => ({
 }));
 jest.mock('~/server/services/OpenIDRefreshRecovery', () => ({
   revokeOpenIDRefreshTokenChain: (...args) => mockRevokeOpenIDRefreshTokenChain(...args),
+}));
+jest.mock('~/server/services/DesktopBridge', () => ({
+  disconnectUser: (...args) => mockDisconnectUser(...args),
 }));
 jest.mock('~/strategies', () => ({ getOpenIdConfig: () => mockGetOpenIdConfig() }));
 
@@ -86,6 +90,31 @@ afterAll(() => {
 });
 
 describe('LogoutController', () => {
+  it('disconnects the authenticated desktop on local logout without a refresh token', async () => {
+    const req = buildReq({ user: { id: 'local-user', provider: 'local' }, headers: {} });
+    const res = buildRes();
+
+    await logoutController(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(mockDisconnectUser).toHaveBeenCalledTimes(1);
+    expect(mockDisconnectUser).toHaveBeenCalledWith('local-user');
+  });
+
+  it('disconnects the OpenID desktop once after revoking both refresh tokens', async () => {
+    const res = buildRes();
+
+    await logoutController(buildReq(), res);
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(mockLogoutUser).toHaveBeenCalledTimes(2);
+    expect(mockDisconnectUser).toHaveBeenCalledTimes(1);
+    expect(mockDisconnectUser).toHaveBeenCalledWith('user1');
+    expect(mockDisconnectUser.mock.invocationCallOrder[0]).toBeGreaterThan(
+      mockLogoutUser.mock.invocationCallOrder[1],
+    );
+  });
+
   describe('id_token_hint from session', () => {
     it('sets id_token_hint when session has idToken', async () => {
       const req = buildReq();

@@ -53,7 +53,7 @@ Config and assets, which a tag almost never conflicts with:
 - `client/public/assets/apple-touch-icon-180x180.png`
 - `client/public/assets/icon-192x192.png`
 - `client/public/assets/maskable-icon.png`
-- `.env.example` — `APP_TITLE`, `CUSTOM_FOOTER`, `HELP_AND_FAQ_URL`, `CONFIG_PATH`, registration comments, and the Qwen, DeepSeek, and private endpoint variables
+- `.env.example` — `APP_TITLE`, `CUSTOM_FOOTER`, `HELP_AND_FAQ_URL`, `CONFIG_PATH`, registration comments, the Qwen, DeepSeek, and private endpoint variables, and the empty `GARS_DESKTOP_MCP_TOKEN` block for the desktop bridge
 
 Core files. Keep these diffs small and re-apply them by hand when a tag edits the same lines:
 
@@ -71,8 +71,15 @@ Core files. Keep these diffs small and re-apply them by hand when a tag edits th
 - `client/src/locales/en/translation.json`
 - `client/src/locales/zh-Hans/translation.json`
 - `client/src/locales/vi/translation.json`
+- `api/server/index.js` — mounts the bridge MCP router before the app-wide 3 MB JSON parser, passes `requireJwtAuth` to the bridge API router, and attaches the WebSocket upgrade handler after `configureServerTimeouts(server)`.
+- `api/server/controllers/auth/LogoutController.js` — disconnects the authenticated user's desktop after processing the logout tokens. `LogoutController.spec.js` covers local and OpenID logout.
+- `api/models/index.js` — wraps the exported `deleteAllUserSessions` so password reset, account deletion, bans, and other callers share the same bridge teardown.
+- `packages/api/src/middleware/ban.ts`, `api/cache/banViolation.js`, and `api/server/middleware/checkBan.js` — scope non-browser User-Agent bans to the identified user, including when caching the ban, so a scripted request cannot lock out other users on a shared IP. `banViolation.spec.js` and `checkBan.spec.js` cover the policy.
+- `packages/api/src/auth/sessionRevocation.ts` and `packages/api/src/auth/index.ts` — typed revocation callback and its export. Run `npm run build:api` before running the backend or its focused tests.
 
 Keys added or edited in those three locale files only: `com_auth_welcome_back`, `com_auth_create_account`, `com_ui_gars_welcome`, `com_ui_gars_footer`. Other languages fall back to English for the two new keys.
+
+New files for the desktop bridge, which a tag does not touch: `api/server/services/DesktopBridge/` (module, `tools.schema.json`, and `__tests__/`), `api/test/services/desktopBridgeHarness.js`, `scripts/desktop-bridge-fake-desktop.js`, `scripts/desktop-bridge-dump-tools.mjs`, and `docs/garschat/DESKTOP-BRIDGE.md`. Re-check their upstream contracts after a sync. `{{LIBRECHAT_USER_ID}}` in YAML MCP `headers` forces a per-user connection (`requiresUserScopedConnection` in `packages/api/src/mcp/utils.ts`). The bridge also uses `requireJwtAuth` (`api/server/middleware`), `limiterCache` and `registerShutdownTask` from `@librechat/api`, and the `ws` and `@modelcontextprotocol/sdk` dependencies.
 
 ## Regenerating icons
 

@@ -78,6 +78,17 @@ After sign-in: Settings (the account menu) → General → Language. English, �
 
 The model picker lists OpenAI, Anthropic, Google, Qwen, DeepSeek, and Private, plus the built-in Agents entry. A chat without a real key fails with an authentication error from the provider. That is expected. Put keys only in `.env`, never in git.
 
+## Desktop file bridge
+
+Optional. Lets an agent use folders granted in the gars bot desktop app.
+
+1. Generate a secret and set `GARS_DESKTOP_MCP_TOKEN` in `.env` (see [CONFIG.md](./CONFIG.md#desktop-file-bridge)).
+2. Restart the backend. `docs/garschat/librechat.yaml` already declares `gars-local-fs`.
+3. Sign in to the desktop app against this server. It requests a ticket and connects to `/api/desktop-bridge/ws`. `GET /api/desktop-bridge/status` shows whether your desktop is connected.
+4. In an agent, enable the `Local files - desktop` MCP server and ask it to list allowed directories.
+
+Without a connected desktop the tools are still listed, and every call returns "No gars bot desktop is connected for this account." A reverse proxy must pass WebSocket upgrades for `/api/desktop-bridge/ws`. Details and a fake desktop for testing: [DESKTOP-BRIDGE.md](./DESKTOP-BRIDGE.md).
+
 ## Logo
 
 The login and OAuth header use `client/public/assets/logo.svg`, copied from `brand-assets/logo_en.svg`. Favicon and PWA icons are the PNGs next to it. Swapping the mark is described in [UPSTREAM.md](./UPSTREAM.md).

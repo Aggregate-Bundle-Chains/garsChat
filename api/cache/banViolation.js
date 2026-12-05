@@ -5,6 +5,7 @@ const {
   math,
   removePorts,
   getBanIp,
+  getViolationBanScope,
   clearSessionHintCookie,
 } = require('@librechat/api');
 const { deleteAllUserSessions } = require('~/models');
@@ -47,7 +48,8 @@ const banViolation = async (req, res, errorMessage) => {
   const prevThreshold = Math.floor(prev_count / interval);
   const currentThreshold = Math.floor(violation_count / interval);
 
-  if (prevThreshold >= currentThreshold) {
+  const scope = getViolationBanScope(type, user_id);
+  if (prevThreshold >= currentThreshold || scope === 'none') {
     return;
   }
 
@@ -81,7 +83,7 @@ const banViolation = async (req, res, errorMessage) => {
 
   const expiresAt = Date.now() + duration;
   await banLogs.set(user_id, { type, violation_count, duration, expiresAt });
-  if (banIp) {
+  if (banIp && scope === 'user-and-ip') {
     await banLogs.set(banIp, { type, user_id, violation_count, duration, expiresAt });
   }
 

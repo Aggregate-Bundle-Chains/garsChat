@@ -80,3 +80,25 @@ endpoints:
       titleConvo: false
       modelDisplayLabel: Private
       iconURL: /assets/ollama.png
+
+# Desktop file bridge (Phase 3). The gars bot desktop app dials out to this
+# server over WebSocket; this entry points LibreChat's own MCP client at the
+# backend endpoint that forwards each user's tool calls to that user's desktop.
+# {{LIBRECHAT_USER_ID}} makes the connection per user. GARS_DESKTOP_MCP_TOKEN is a
+# backend-only secret (see .env.example). docs/garschat/DESKTOP-BRIDGE.md
+mcpServers:
+  gars-local-fs:
+    type: streamable-http
+    url: http://127.0.0.1:3080/api/desktop-bridge/mcp # the backend's own address; change if PORT/host differ
+    headers:
+      Authorization: "Bearer ${GARS_DESKTOP_MCP_TOKEN}"
+      X-Gars-User-Id: "{{LIBRECHAT_USER_ID}}"
+    timeout: 300000
+    requiresOAuth: false
+    title: "Local files - desktop"
+    serverInstructions: "Files on the user's own computer, limited to folders the user granted in the gars bot desktop app. Call list_allowed_directories first. Every write_file, edit_file and create_directory needs the user's approval in a dialog on the desktop; a denial or timeout is final, do not retry it automatically. If no desktop is connected, ask the user to open the gars bot desktop app and sign in."
+
+mcpSettings:
+  # SSRF exemption for the backend's own address, used only by gars-local-fs.
+  allowedAddresses:
+    - '127.0.0.1:3080'
