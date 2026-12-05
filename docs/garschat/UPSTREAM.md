@@ -74,6 +74,7 @@ Core files. Keep these diffs small and re-apply them by hand when a tag edits th
 - `api/server/index.js` — mounts the bridge MCP router before the app-wide 3 MB JSON parser, passes `requireJwtAuth` to the bridge API router, and attaches the WebSocket upgrade handler after `configureServerTimeouts(server)`.
 - `api/server/controllers/auth/LogoutController.js` — disconnects the authenticated user's desktop after processing the logout tokens. `LogoutController.spec.js` covers local and OpenID logout.
 - `api/models/index.js` — wraps the exported `deleteAllUserSessions` so password reset, account deletion, bans, and other callers share the same bridge teardown.
+- `packages/api/src/middleware/ban.ts`, `api/cache/banViolation.js`, and `api/server/middleware/checkBan.js` — scope non-browser User-Agent bans to the identified user, including when caching the ban, so a scripted request cannot lock out other users on a shared IP. `banViolation.spec.js` and `checkBan.spec.js` cover the policy.
 - `packages/api/src/auth/sessionRevocation.ts` and `packages/api/src/auth/index.ts` — typed revocation callback and its export. Run `npm run build:api` before running the backend or its focused tests.
 
 Keys added or edited in those three locale files only: `com_auth_welcome_back`, `com_auth_create_account`, `com_ui_gars_welcome`, `com_ui_gars_footer`. Other languages fall back to English for the two new keys.

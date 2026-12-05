@@ -49,6 +49,7 @@ describe('banViolation', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+    jest.restoreAllMocks();
   });
 
   it('should not ban if BAN_VIOLATIONS are not enabled', async () => {
@@ -106,16 +107,54 @@ describe('banViolation', () => {
     },
   );
 
-  it('still bans the IP when an ordinary request sends a trigger header', async () => {
+  it('bans both the user and IP for a concurrent violation on an ordinary request', async () => {
     req.headers = { 'x-lc-agent-trigger': '1' };
+    errorMessage.type = ViolationTypes.CONCURRENT;
     errorMessage.violation_count = 20;
 
     await banViolation(req, res, errorMessage);
 
     const banLogs = getLogStores(ViolationTypes.BAN);
-    expect(await banLogs.get(req.ip)).toEqual(
-      expect.objectContaining({ user_id: errorMessage.user_id, violation_count: 20 }),
+    expect(await banLogs.get(errorMessage.user_id)).toEqual(
+      expect.objectContaining({ type: ViolationTypes.CONCURRENT, violation_count: 20 }),
     );
+    expect(await banLogs.get(req.ip)).toEqual(
+      expect.objectContaining({
+        type: ViolationTypes.CONCURRENT,
+        user_id: errorMessage.user_id,
+        violation_count: 20,
+      }),
+    );
+  });
+
+  it('bans only the user when a non-browser violation crosses the threshold', async () => {
+    const banLogs = getLogStores(ViolationTypes.BAN);
+    await banLogs.delete(req.ip);
+    errorMessage.type = ViolationTypes.NON_BROWSER;
+    errorMessage.violation_count = 20;
+
+    await banViolation(req, res, errorMessage);
+
+    expect(await banLogs.get(errorMessage.user_id)).toEqual(
+      expect.objectContaining({ type: ViolationTypes.NON_BROWSER, violation_count: 20 }),
+    );
+    expect(await banLogs.get(req.ip)).toBeUndefined();
+    expect(errorMessage.ban).toBe(true);
+  });
+
+  it('creates no ban for a non-browser violation without a user id', async () => {
+    const banLogs = getLogStores(ViolationTypes.BAN);
+    const setBan = jest.spyOn(banLogs, 'set');
+    errorMessage.type = ViolationTypes.NON_BROWSER;
+    errorMessage.violation_count = 20;
+    delete errorMessage.user_id;
+
+    await banViolation(req, res, errorMessage);
+
+    expect(setBan).not.toHaveBeenCalled();
+    expect(deleteAllUserSessions).not.toHaveBeenCalled();
+    expect(res.clearCookie).not.toHaveBeenCalled();
+    expect(errorMessage.ban).toBeUndefined();
   });
 
   it('should handle invalid BAN_INTERVAL and default to 20', async () => {

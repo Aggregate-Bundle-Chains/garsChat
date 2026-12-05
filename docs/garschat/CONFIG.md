@@ -27,6 +27,10 @@ Values live in `.env` (from `.env.example`) and in `docs/garschat/librechat.yaml
 
 JWT and credential fields (`JWT_SECRET`, `JWT_REFRESH_SECRET`, `CREDS_KEY`, `CREDS_IV`) may stay blank in local development. The server writes temporary values to a gitignored temp env file. Set unique persistent values before any shared deployment.
 
+## Violation bans
+
+`NON_BROWSER_VIOLATION_SCORE` defaults to `20` points for an unrecognized User-Agent. With `BAN_VIOLATIONS` enabled, crossing a `BAN_INTERVAL` threshold bans only the identified account, and requests without a user ID create no ban.
+
 ## Endpoints
 
 Built-in providers read their keys from the environment. `user_provided` is not a key. It lists the endpoint and prompts each signed-in person. A blank value hides the endpoint.

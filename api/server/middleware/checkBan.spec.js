@@ -125,4 +125,27 @@ describe('checkBan with namespaced Keyv stores and ObjectId user ids', () => {
     expect(req.banned).toBe(true);
     expect(res.redirect).toHaveBeenCalledWith(expect.stringContaining(ErrorTypes.AUTH_BANNED));
   });
+
+  it('keeps a non-browser ban isolated after enforcing it on a shared address', async () => {
+    const ip = '127.0.0.1';
+    const userId = new mongoose.Types.ObjectId();
+    const violationReq = createOAuthCallbackReq(userId, '127.0.0.2');
+    const errorMessage = { type: ViolationTypes.NON_BROWSER };
+
+    await logViolation(violationReq, createRes(), ViolationTypes.NON_BROWSER, errorMessage, 20);
+    expect(errorMessage).toEqual(expect.objectContaining({ ban: true, violation_count: 20 }));
+
+    const req = createOAuthCallbackReq(userId, ip);
+    const bannedUserNext = jest.fn();
+    await checkBan(req, createRes(), bannedUserNext);
+    expect(bannedUserNext).not.toHaveBeenCalled();
+    expect(req.banned).toBe(true);
+
+    const otherUserReq = createOAuthCallbackReq(new mongoose.Types.ObjectId(), ip);
+    const next = jest.fn();
+    await checkBan(otherUserReq, createRes(), next);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next).toHaveBeenCalledWith();
+    expect(otherUserReq.banned).toBeUndefined();
+  });
 });
