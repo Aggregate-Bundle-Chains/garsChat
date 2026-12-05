@@ -1,6 +1,11 @@
 const { EventEmitter } = require('events');
 const { createRedisBridgeStore, KEYS } = require('../redisStore');
 const { silentLogger } = require('~/test/services/desktopBridgeHarness');
+const {
+  describeRealRedis,
+  openRedisBridgeStore,
+  cleanupRedisKeys,
+} = require('~/test/services/desktopBridgeRedis');
 
 const USER = 'aaaaaaaaaaaaaaaaaaaaaaaa';
 
@@ -72,51 +77,16 @@ describe('createRedisBridgeStore command mapping', () => {
   });
 });
 
-function redisIsListening(uri) {
-  try {
-    require('child_process').execFileSync(
-      process.execPath,
-      [
-        '-e',
-        `const s=require('net').connect(${Number(uri.port || 6379)},${JSON.stringify(uri.hostname)},()=>{s.end();process.exit(0)});s.setTimeout(300,()=>process.exit(1));s.on('error',()=>process.exit(1));`,
-      ],
-      { timeout: 1000, stdio: 'ignore' },
-    );
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Runs the Lua scripts against a real Redis only when one already listens on
- * DESKTOP_BRIDGE_TEST_REDIS_URI (default redis://127.0.0.1:6379); otherwise skipped.
- */
-const redisUri = new URL(process.env.DESKTOP_BRIDGE_TEST_REDIS_URI ?? 'redis://127.0.0.1:6379');
-const describeRealRedis = redisIsListening(redisUri) ? describe : describe.skip;
-
-describeRealRedis('createRedisBridgeStore against a real Redis (skipped when absent)', () => {
-  const uri = redisUri;
-  let client;
-  let subscriber;
-  let store;
+describeRealRedis('createRedisBridgeStore against a real Redis', () => {
+  let fixture;
 
   beforeAll(async () => {
-    const IoRedis = require('ioredis');
-    const prefix = `desktop-bridge-test-${process.pid}::`;
-    client = new IoRedis(uri.toString(), { keyPrefix: prefix, lazyConnect: false });
-    subscriber = client.duplicate();
-    store = createRedisBridgeStore({
-      client,
-      subscriber,
-      channelPrefix: prefix,
-      logger: silentLogger(),
-    });
+    fixture = await openRedisBridgeStore();
   });
 
   afterAll(async () => {
-    store?.close();
-    await client?.quit();
+    fixture?.close();
+    await cleanupRedisKeys();
   });
 
   const record = (instanceId, generation) => ({
@@ -128,6 +98,7 @@ describeRealRedis('createRedisBridgeStore against a real Redis (skipped when abs
   });
 
   it('swaps, refreshes and releases the owner only for the matching generation', async () => {
+    const { store } = fixture;
     const user = `u${Date.now()}`;
     expect(await store.swapOwner(user, record('a', 1), 5_000)).toBeNull();
     expect(await store.swapOwner(user, record('b', 1), 5_000)).toMatchObject({ instanceId: 'a' });
@@ -141,6 +112,7 @@ describeRealRedis('createRedisBridgeStore against a real Redis (skipped when abs
   });
 
   it('takes a ticket once and bumps the epoch', async () => {
+    const { store } = fixture;
     const user = `u${Date.now()}`;
     await store.putTicket(`h-${user}`, { userId: user, epoch: 0 }, 5_000);
     expect(await store.takeTicket(`h-${user}`)).toMatchObject({ userId: user });
