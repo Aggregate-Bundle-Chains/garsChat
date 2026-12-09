@@ -48,7 +48,13 @@ import {
   createRefreshTokenBridgeMethods,
   type RefreshTokenBridgeMethods,
 } from './refreshTokenBridge';
-import { createSessionMethods, DEFAULT_REFRESH_TOKEN_EXPIRY, type SessionMethods } from './session';
+import {
+  createSessionMethods,
+  REFRESH_TOKEN_ROTATED,
+  DEFAULT_REFRESH_TOKEN_EXPIRY,
+  DEFAULT_REFRESH_ROTATION_GRACE_MS,
+  type SessionMethods,
+} from './session';
 import { createPasskeyMethods, type PasskeyMethods } from './passkey';
 import { createUserMethods, DEFAULT_SESSION_EXPIRY, type UserMethods } from './user';
 import { createTokenMethods, type TokenMethods } from './token';
@@ -267,7 +273,9 @@ export {
   RoleDeletionError,
   MCPAuthorityProofError,
   MAX_MCP_AUTHORITY_TARGETS,
+  REFRESH_TOKEN_ROTATED,
   DEFAULT_REFRESH_TOKEN_EXPIRY,
+  DEFAULT_REFRESH_ROTATION_GRACE_MS,
   DEFAULT_SESSION_EXPIRY,
   createMCPAuthorityBootRevision,
   createMCPAuthorityConfigSourceRevision,

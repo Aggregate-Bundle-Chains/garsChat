@@ -87,7 +87,7 @@ Optional. Lets an agent use folders granted in the gars bot desktop app.
 3. Sign in to the desktop app against this server. It requests a ticket and connects to `/api/desktop-bridge/ws`. `GET /api/desktop-bridge/status` shows whether your desktop is connected.
 4. In an agent, enable the `Local files - desktop` MCP server and ask it to list allowed directories.
 
-Without a connected desktop the tools are still listed, and every call returns "No gars bot desktop is connected for this account." A reverse proxy must pass WebSocket upgrades for `/api/desktop-bridge/ws`. Details and a fake desktop for testing: [DESKTOP-BRIDGE.md](./DESKTOP-BRIDGE.md).
+Without a connected desktop the tools are still listed, and every call returns "No gars bot desktop is connected for this account." A reverse proxy must pass WebSocket upgrades for `/api/desktop-bridge/ws` (or `{sub-path}/api/desktop-bridge/ws` when `DOMAIN_CLIENT` has a path). Several API replicas need `USE_REDIS=true`; one process needs nothing extra. Details and a fake desktop for testing: [DESKTOP-BRIDGE.md](./DESKTOP-BRIDGE.md).
 
 ## Logo
 

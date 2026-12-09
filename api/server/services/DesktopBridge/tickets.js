@@ -103,4 +103,69 @@ class TicketStore {
   }
 }
 
-module.exports = { TicketStore, TICKET_PATTERN };
+/**
+ * Redis-mode ticket store with the same contract as `TicketStore`, but every method
+ * is async and state lives in the shared store, so a ticket issued on one instance
+ * can be redeemed on another. Single use comes from an atomic take (GET + DEL).
+ * Revocation bumps a per-user epoch that every outstanding ticket is checked against.
+ * The per-user/per-process caps are not enforced here; the per-user ticket rate
+ * limiter (10 per minute, Redis-backed) bounds what one user can hold.
+ */
+class SharedTicketStore {
+  /**
+   * @param {object} params
+   * @param {import('./redisStore').BridgeStore} params.store
+   * @param {number} [params.ttlMs=60000]
+   * @param {() => number} [params.now]
+   */
+  constructor({ store, ttlMs = 60_000, now = Date.now }) {
+    this.store = store;
+    this.ttlMs = ttlMs;
+    this.now = now;
+  }
+
+  /**
+   * @param {{ userId: string, tenantId?: string | null }} claims
+   * @returns {Promise<{ ticket: string, expiresIn: number }>}
+   */
+  async issue({ userId, tenantId = null }) {
+    if (typeof userId !== 'string' || userId.length === 0) {
+      throw new TypeError('TicketStore.issue requires a userId');
+    }
+    const epoch = await this.store.getTicketEpoch(userId);
+    const ticket = crypto.randomBytes(32).toString('base64url');
+    const issuedAt = this.now();
+    await this.store.putTicket(
+      hashTicket(ticket),
+      { userId, tenantId: tenantId ?? null, issuedAt, epoch },
+      this.ttlMs,
+    );
+    return { ticket, expiresIn: Math.floor(this.ttlMs / 1000) };
+  }
+
+  /**
+   * @param {unknown} ticket
+   * @returns {Promise<{ userId: string, tenantId: string | null, issuedAt: number } | null>}
+   */
+  async redeem(ticket) {
+    if (typeof ticket !== 'string' || !TICKET_PATTERN.test(ticket)) {
+      return null;
+    }
+    const entry = await this.store.takeTicket(hashTicket(ticket));
+    if (!entry || typeof entry.userId !== 'string' || entry.issuedAt + this.ttlMs <= this.now()) {
+      return null;
+    }
+    const epoch = await this.store.getTicketEpoch(entry.userId);
+    if (epoch !== entry.epoch) {
+      return null;
+    }
+    return { userId: entry.userId, tenantId: entry.tenantId ?? null, issuedAt: entry.issuedAt };
+  }
+
+  /** Invalidates every ticket the user holds on any instance. */
+  async revokeUser(userId) {
+    await this.store.bumpTicketEpoch(userId, this.ttlMs * 2);
+  }
+}
+
+module.exports = { TicketStore, SharedTicketStore, TICKET_PATTERN, hashTicket };

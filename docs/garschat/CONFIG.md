@@ -87,8 +87,11 @@ The gars bot desktop app can expose folders the user granted on their own comput
 | `GARS_DESKTOP_BRIDGE_MAX_PAYLOAD_BYTES` | Optional. WebSocket frame and MCP body limit. Default 16 MiB. |
 | `mcpServers.gars-local-fs` | In the yaml file. Points LibreChat's MCP client at the backend's own `http://127.0.0.1:3080/api/desktop-bridge/mcp`. `{{LIBRECHAT_USER_ID}}` in `headers` makes the connection per user. Change the URL if the API listens on another host or port. |
 | `mcpSettings.allowedAddresses` | In the yaml file. `127.0.0.1:3080`, the SSRF exemption for that URL. Keep it in step with the URL. |
+| `USE_REDIS`, `REDIS_URI`, `REDIS_KEY_PREFIX`, `USE_REDIS_CLUSTER`, `REDIS_CA` … | The existing LibreChat Redis settings. With `USE_REDIS=true` the bridge shares tickets and desktop ownership across API replicas and forwards tool calls to the replica that holds the desktop's WebSocket. Off (the default): everything stays in one process, as before. |
+| `DOMAIN_CLIENT` / `DOMAIN_SERVER` | A path in these URLs (for example `https://example.com/gars`) is the deployment sub-path. The ticket's `wsPath` includes it, and the WebSocket is accepted with and without it. |
+| `REFRESH_TOKEN_ROTATION_GRACE_MS` | Optional. How long a just-rotated refresh token still answers a concurrent refresh (access token only, no new cookie). Default `20000`; `0` turns the grace off. |
 
-The ticket, connection, and pending-call state is per process. Run one API process, or see the multi-instance section in DESKTOP-BRIDGE.md.
+Without Redis the ticket, connection, and pending-call state is per process: run one API process. With Redis, see the multi-instance section in DESKTOP-BRIDGE.md.
 
 ## Admin Panel
 

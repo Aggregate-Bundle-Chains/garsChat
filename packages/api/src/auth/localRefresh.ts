@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { REFRESH_TOKEN_ROTATED } from '@librechat/data-schemas';
 import { TWO_FACTOR_ENROLLMENT_REQUIRED_CODE } from 'librechat-data-provider';
 import type { ISession, OIDCTokens } from '@librechat/data-schemas';
 import type { Request, Response } from 'express';
@@ -46,6 +47,17 @@ interface LocalRefreshDependencies {
     session: RefreshSession | null,
     req: Request,
   ) => Promise<string>;
+  /**
+   * Finds the session a concurrent refresh rotated away from `refreshToken` within the
+   * rotation grace window. Without it (or `issueAccessToken`), a refresh that lost the
+   * rotation race is answered as signed out, as before.
+   */
+  findRotatedSession?: (query: {
+    userId: string;
+    refreshToken: string;
+  }) => Promise<RefreshSession | null>;
+  /** Mints an access token for the user without touching the refresh cookie or session. */
+  issueAccessToken?: (userId: string, res: Response, req: Request) => Promise<string>;
   deleteSession: (query: { sessionId: string }) => Promise<SessionDeletionResult>;
   deleteAllUserSessions: (query: { userId: string }) => Promise<SessionDeletionResult>;
   clearCloudFrontCookies: (
@@ -107,6 +119,35 @@ export function createLocalRefreshHandler(deps: LocalRefreshDependencies) {
     );
     await revokeSession(res, user, userId);
     return res.status(401).send(EXPIRED_REFRESH_MESSAGE);
+  };
+
+  const lostRotationRace = (error: unknown) =>
+    (error as { code?: unknown } | null)?.code === REFRESH_TOKEN_ROTATED;
+
+  /**
+   * Answers a refresh whose cookie a concurrent refresh has just rotated (the chat page and the
+   * desktop share one cookie jar). It mints an access token but neither rotates the session nor
+   * sets a refresh cookie, so both callers end up on the single refresh token the winner stored.
+   */
+  const answerWithinGrace = async (
+    req: Request,
+    res: Response,
+    user: RefreshUser,
+    userId: string,
+    credential: TokenIssuance,
+  ) => {
+    if (!deps.issueAccessToken) {
+      return null;
+    }
+    const token = await deps.issueAccessToken(userId, res, req);
+    const retired = await recheckMintedCredential(
+      () => isCredentialRetired(userId, credential),
+      () => revokeSession(res, user, userId),
+    );
+    if (retired) {
+      return withdrawSession(res, user, userId);
+    }
+    return res.status(200).send({ token, user: sanitizeUserForAuthResponse(user) });
   };
 
   return async (
@@ -177,7 +218,18 @@ export function createLocalRefreshHandler(deps: LocalRefreshDependencies) {
           });
         }
 
-        const token = await deps.setAuthTokens(userId, res, session, req);
+        let token: string;
+        try {
+          token = await deps.setAuthTokens(userId, res, session, req);
+        } catch (error) {
+          const answered = lostRotationRace(error)
+            ? await answerWithinGrace(req, res, user, userId, credential)
+            : null;
+          if (answered) {
+            return answered;
+          }
+          throw error;
+        }
         const retired = await recheckMintedCredential(
           () => isCredentialRetired(userId, credential),
           () => revokeSession(res, user, userId),
@@ -186,6 +238,16 @@ export function createLocalRefreshHandler(deps: LocalRefreshDependencies) {
           return withdrawSession(res, user, userId);
         }
         return res.status(200).send({ token, user: sanitizeUserForAuthResponse(user) });
+      }
+      const rotated =
+        !session && deps.findRotatedSession && deps.issueAccessToken && !requiresEnrollment(user)
+          ? await deps.findRotatedSession({ userId, refreshToken })
+          : null;
+      if (rotated) {
+        const answered = await answerWithinGrace(req, res, user, userId, credential);
+        if (answered) {
+          return answered;
+        }
       }
       clearSessionHintCookie(res);
       if (req.query?.retry) {
