@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1254" height="1254" viewBox="0 0 1254 1254" role="img" aria-labelledby="title">
+  <title id="title">Ground-Air A3 猫脸云朵</title>
+  <rect id="background" width="1254" height="1254" fill="#1C3859"/>
+  <path id="cloud" fill="#94E9FB" d="
+    M 320.5 478.5
+    C 183.96 469.87 72.97 573.75 54 705.5
+    L 54 762.5
+    C 72.42 886.89 173.35 999.3 303.5 1005.5
+    L 943.5 1006.5
+    C 1087.51 1002.68 1198.34 874.12 1199.5 733.5
+    C 1199.84 595.23 1089.45 476.78 948.5 480.5
+    C 909.93 337.64 780.01 244.91 633.5 248.5
+    C 493.98 249.31 360.13 342.67 320.5 478.5
+    Z"/>
+  <g id="cat-face" fill="#043C64">
+    <circle id="left-eye" cx="431" cy="588" r="77"/>
+    <circle id="right-eye" cx="823" cy="588" r="77"/>
+    <path id="nose" d="
+      M 570 679 H 684
+      Q 708 679 693 699 L 642 767
+      Q 627 786 612 767 L 561 699
+      Q 546 679 570 679 Z"/>
+    <path id="mouth" d="
+      M 467 750 C 494 818 581 840 627 750
+      C 673 840 760 818 787 750"
+      fill="none" stroke="#043C64" stroke-width="97" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

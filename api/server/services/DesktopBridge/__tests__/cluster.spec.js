@@ -153,7 +153,7 @@ function clusterCases(useRedis) {
     const client = await connectMcp(a, userA);
     try {
       const { tools } = await client.listTools();
-      expect(tools).toHaveLength(7);
+      expect(tools).toHaveLength(require('../tools.schema.json').tools.length);
       const result = await client.callTool({
         name: 'read_text_file',
         arguments: { path: '/fake/desktop/work/a.txt' },

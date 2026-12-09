@@ -383,7 +383,7 @@ publish instance:B {rpc, id} ───> 频道 ───────────
 
 ## 8. 静态工具目录
 
-`tools.schema.json` 是桌面端 `tools/list` 结果的副本（7 个工具：`list_allowed_directories`、`list_directory`、`read_text_file`、`write_file`、`edit_file`、`create_directory`、`search_files`，名称、输入模式和注解与桌面端一致）。仅在用户桌面离线时使用。
+`tools.schema.json` 是桌面端 `tools/list` 结果的副本（11 个工具：`list_allowed_directories`、`list_directory`、`read_text_file`、`write_file`、`edit_file`、`create_directory`、`search_files`，以及 0.2 新增的 `read_document`、`write_document`、`move_file`、`move_to_trash`；名称、输入模式和注解与桌面端一致）。仅在用户桌面离线时使用。
 
 桌面端工具变化后刷新（需要先在桌面仓库执行 `npm run build`）：
 
@@ -392,7 +392,7 @@ node scripts/desktop-bridge-dump-tools.mjs ..\garsChat-desktop --check   # 校�
 node scripts/desktop-bridge-dump-tools.mjs ..\garsChat-desktop           # 重写 tools.schema.json
 ```
 
-脚本在临时环回端口上启动桌面仓库的 MCP 传输（空授权、随机令牌），用 MCP SDK 客户端读取工具列表后停止，不接触用户数据。2026-12-05 已用桌面端 0.1.0 校验一致。jest 测试另外检查目录中 7 个工具的名称、注解和参数形状。
+脚本在临时环回端口上启动桌面仓库的 MCP 传输（空授权、随机令牌），用 MCP SDK 客户端读取工具列表后停止，不接触用户数据。2026-12-05 已用桌面端 0.1.0 校验一致。jest 测试另外检查目录中 11 个工具的名称、注解和参数形状。
 
 ## 9. 测试
 

@@ -251,7 +251,7 @@ describe('DesktopBridge connection registry', () => {
     await h.connectDesktop(USER_A);
     await first.closed;
     const result = await h.bridge.registry.get(USER_A).request('tools/list', {});
-    expect(result.tools).toHaveLength(7);
+    expect(result.tools).toHaveLength(require('../tools.schema.json').tools.length);
   });
 
   it('matches responses to requests by id, out of order', async () => {

@@ -2,8 +2,8 @@
   "$comment": "Static copy of the gars bot desktop tool catalogue (tools/list). Served by /api/desktop-bridge/mcp when the user has no desktop connected. Refresh: see docs/garschat/DESKTOP-BRIDGE.md, section 8.",
   "source": {
     "app": "gars bot desktop",
-    "version": "0.1.0",
-    "generatedAt": "2026-12-05"
+    "version": "0.2.0",
+    "generatedAt": "2026-12-09"
   },
   "tools": [
     {
@@ -239,6 +239,208 @@
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "read_document",
+      "title": "Read document",
+      "description": "Extract the text of an office document inside an allowed folder as Markdown: Word (.docx: headings, lists, tables), Excel (.xlsx: one table per sheet, dates as ISO, formulas without a cached value shown as =FORMULA), PowerPoint (.pptx: slide titles, bullets, speaker notes) and PDF (text layer per page; scanned PDFs have none). Use pages, sheet and maxRows to read large files in parts. Legacy .doc/.xls/.ppt and password-protected files are not supported.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path inside one of the allowed directories"
+          },
+          "pages": {
+            "description": "PDF pages or PowerPoint slides to read, 1-based, e.g. \"1-3,7\". Default: all",
+            "type": "string",
+            "maxLength": 200
+          },
+          "sheet": {
+            "description": "Excel: read only this worksheet (by name). Default: all sheets",
+            "type": "string",
+            "maxLength": 100
+          },
+          "maxRows": {
+            "description": "Excel: max rows shown per sheet (default 200)",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 5000
+          }
+        },
+        "required": ["path"],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Read document",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "write_document",
+      "title": "Write document",
+      "description": "Create or overwrite a Word (.docx), Excel (.xlsx) or PowerPoint (.pptx) file inside a read-write folder; the format follows the file extension. Pass markdown for .docx, sheets for .xlsx, slides for .pptx (exactly one of them). The parent directory must exist. The user must confirm every write on their computer; a denied write leaves the file unchanged. To change an existing document, read_document it first and write the full new version.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path of the .docx, .xlsx or .pptx file to create or overwrite, inside a read-write folder"
+          },
+          "title": {
+            "description": "Document title. .docx: printed as the title line; all formats: stored in the file properties",
+            "type": "string",
+            "maxLength": 300
+          },
+          "markdown": {
+            "description": ".docx only. Body in Markdown: # to ###### headings, paragraphs (one per line), - or 1. lists (indent 2 spaces per level), | tables | with a |---| header row, > quotes, ``` code blocks, **bold**, *italic*, ~~strike~~, `code`, [links](https://…), --- rule, <!-- pagebreak -->",
+            "type": "string"
+          },
+          "sheets": {
+            "description": ".xlsx only. One entry per worksheet",
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 31,
+                  "description": "Worksheet name (max 31 characters, none of [ ] : * ? / \\)"
+                },
+                "rows": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": ["string", "number", "boolean", "null"]
+                    }
+                  },
+                  "description": "Rows of cells: numbers, booleans, text, null for empty. Text starting with \"=\" is an Excel formula, e.g. \"=SUM(B2:B9)\""
+                },
+                "header": {
+                  "description": "First row is a header (bold, shaded, frozen). Default true",
+                  "type": "boolean"
+                }
+              },
+              "required": ["name", "rows"],
+              "additionalProperties": false
+            }
+          },
+          "slides": {
+            "description": ".pptx only. One entry per slide (16:9)",
+            "minItems": 1,
+            "maxItems": 300,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "subtitle": {
+                  "type": "string",
+                  "maxLength": 1000
+                },
+                "bullets": {
+                  "description": "Bullet points; prefix two spaces per sub-level. A slide without bullets is a title/section slide",
+                  "maxItems": 60,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 2000
+                  }
+                }
+              },
+              "required": ["title"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["path"],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Write document",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "move_file",
+      "title": "Move or rename",
+      "description": "Move or rename a file or folder. Source and destination must both be inside read-write folders on the same drive; the destination must not exist (nothing is overwritten). The user must confirm on their computer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "description": "File or folder to move or rename, inside a read-write folder"
+          },
+          "destination": {
+            "type": "string",
+            "minLength": 1,
+            "description": "New absolute path, inside a read-write folder; must not exist yet, its parent folder must exist"
+          }
+        },
+        "required": ["source", "destination"],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Move or rename",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "move_to_trash",
+      "title": "Move to Recycle Bin",
+      "description": "Delete a file or folder by moving it to the Recycle Bin (Windows) or Trash (macOS), where the user can restore it. Only inside read-write folders; a granted folder itself cannot be deleted. The user must confirm on their computer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "File or folder to move to the Recycle Bin / Trash, inside a read-write folder"
+          }
+        },
+        "required": ["path"],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Move to Recycle Bin",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
         "openWorldHint": false
       },
       "execution": {
