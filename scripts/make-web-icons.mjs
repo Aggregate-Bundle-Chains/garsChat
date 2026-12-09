@@ -465,7 +465,7 @@ function pathData(pathEl) {
   return match[1];
 }
 
-function measureCloud(d) {
+function measureCloud(d, view) {
   const tokens = d.match(/[MLCZ]|-?\d+(?:\.\d+)?/g);
   if (!tokens) throw new Error('cloud path is empty');
   let i = 0;
@@ -539,7 +539,7 @@ function measureCloud(d) {
     const dist = Math.hypot(px - bx, py - by);
     if (dist > maxDist) maxDist = dist;
   }
-  if (!(minX <= 1 && maxX > 1100 && minY > 400 && minY < 520 && maxY > 1200 && maxY < 1254)) {
+  if (minX < 0 || minY < 0 || maxX > view || maxY > view) {
     throw new Error(
       `unexpected cloud bbox ${minX.toFixed(2)},${minY.toFixed(2)} ${maxX.toFixed(2)},${maxY.toFixed(2)}`,
     );
@@ -611,16 +611,12 @@ function assertRendered(decoded) {
   if (!isBackground(corner) || corner[3] !== 255) {
     throw new Error(`corner pixel is ${corner.join(',')} ; expected opaque background #1C3859`);
   }
-  const cloud = pixelAt(decoded, 580 / 1254, 800 / 1254);
+  const cloud = pixelAt(decoded, 0.5, 0.38);
   if (!isCloud(cloud)) {
     throw new Error(`cloud sample is ${cloud.join(',')} ; expected the light-blue cloud`);
   }
-  // The outline sits on x=0, so the edge pixel is often a blend with the navy field.
-  const left = pixelAt(decoded, 0, 947 / 1254);
-  const touches =
-    left[0] > BACKGROUND[0] && left[1] > BACKGROUND[1] + 40 && left[2] > BACKGROUND[2] + 40;
-  if (!touches) {
-    throw new Error(`left edge is ${left.join(',')} ; full-bleed cloud should touch it`);
+  if (!isBackground(pixelAt(decoded, 0, 0.58)) || !isBackground(pixelAt(decoded, 1, 0.58))) {
+    throw new Error('expected navy margins on both sides of the cloud');
   }
 }
 
@@ -680,7 +676,7 @@ function scaled(decoded, size) {
 async function writeSquare(name, decoded, size) {
   const image = scaled(decoded, size);
   if (size <= 32) {
-    const cloud = pixelAt(image, 580 / 1254, 800 / 1254);
+    const cloud = pixelAt(image, 0.5, 0.38);
     if (!isCloud(cloud)) {
       throw new Error(`${name} cloud sample is ${cloud.join(',')} ; the downscale lost the cloud`);
     }
@@ -700,7 +696,7 @@ async function main() {
   const view = readViewSize(source);
   const cloudEl = element(source, 'cloud', 'path');
   const catEl = element(source, 'cat-face', 'g');
-  const cloud = measureCloud(pathData(cloudEl));
+  const cloud = measureCloud(pathData(cloudEl), view);
   const mask = maskableSvg(source, view, cloudEl, catEl, cloud);
   console.log(
     `cloud bbox ${cloud.minX.toFixed(2)},${cloud.minY.toFixed(2)} ${cloud.maxX.toFixed(2)},${cloud.maxY.toFixed(2)} centre ${cloud.bx.toFixed(2)},${cloud.by.toFixed(2)}`,

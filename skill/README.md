@@ -13,3 +13,9 @@ skill/
 
 These skills are loaded at server startup, exposed read-only to all users with Skills enabled, and
 are not persisted as Skill documents in MongoDB.
+
+## gars bot office skills
+
+This directory ships the gars bot office skills (`weekly-report`, `meeting-minutes`, `contract-review`,
+`excel-data-report`, `presentation-builder`, `business-email`, `document-summary`). They are used by the
+preset office agents (`npm run seed-office-agents`). See `docs/garschat/OFFICE-AGENTS.md`.

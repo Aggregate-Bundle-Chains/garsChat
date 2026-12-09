@@ -19,8 +19,10 @@ const LIST_TIMEOUT_MS = 15_000;
 
 const INSTRUCTIONS =
   "Files on the user's own computer, limited to folders granted in the gars bot desktop app. " +
-  'Call list_allowed_directories first. Every write_file, edit_file and create_directory call ' +
-  'needs the user to approve it on the desktop; a denial or timeout is final, do not retry automatically.';
+  'Call list_allowed_directories first. Use read_document for Word, Excel, PowerPoint and PDF files, ' +
+  'write_document to create .docx/.xlsx/.pptx files. Every write_file, edit_file, write_document, ' +
+  'create_directory, move_file and move_to_trash call needs the user to approve it on the desktop; ' +
+  'a denial or timeout is final, do not retry automatically.';
 
 const digest = (value) => crypto.createHash('sha256').update(value, 'utf8').digest();
 

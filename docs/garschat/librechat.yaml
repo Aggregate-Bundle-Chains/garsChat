@@ -96,7 +96,7 @@ mcpServers:
     timeout: 300000
     requiresOAuth: false
     title: "Local files - desktop"
-    serverInstructions: "Files on the user's own computer, limited to folders the user granted in the gars bot desktop app. Call list_allowed_directories first. Every write_file, edit_file and create_directory needs the user's approval in a dialog on the desktop; a denial or timeout is final, do not retry it automatically. If no desktop is connected, ask the user to open the gars bot desktop app and sign in."
+    serverInstructions: "Files on the user's own computer, limited to folders the user granted in the gars bot desktop app. Call list_allowed_directories first. Use read_document to read Word, Excel, PowerPoint and PDF files and write_document to create .docx, .xlsx and .pptx files. Every write_file, edit_file, write_document, create_directory, move_file and move_to_trash needs the user's approval in a dialog on the desktop; move_to_trash only moves to the Recycle Bin; a denial or timeout is final, do not retry it automatically. If no desktop is connected, ask the user to open the gars bot desktop app and sign in."
 
 mcpSettings:
   # SSRF exemption for the backend's own address, used only by gars-local-fs.

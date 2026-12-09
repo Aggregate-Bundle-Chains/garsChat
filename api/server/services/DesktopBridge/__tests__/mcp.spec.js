@@ -314,15 +314,19 @@ describe('DesktopBridge MCP tools', () => {
 describe('DesktopBridge static tool catalogue', () => {
   const byName = Object.fromEntries(catalog.tools.map((t) => [t.name, t]));
 
-  it('lists the seven desktop tools', () => {
+  it('lists the eleven desktop tools', () => {
     expect(Object.keys(byName).sort()).toEqual(
       [
         'create_directory',
         'edit_file',
         'list_allowed_directories',
         'list_directory',
+        'move_file',
+        'move_to_trash',
+        'read_document',
         'read_text_file',
         'search_files',
+        'write_document',
         'write_file',
       ].sort(),
     );
@@ -333,6 +337,7 @@ describe('DesktopBridge static tool catalogue', () => {
       'list_allowed_directories',
       'list_directory',
       'read_text_file',
+      'read_document',
       'search_files',
     ]) {
       expect(byName[name].annotations).toMatchObject({
@@ -340,7 +345,8 @@ describe('DesktopBridge static tool catalogue', () => {
         destructiveHint: false,
       });
     }
-    for (const name of ['write_file', 'edit_file']) {
+    expect(byName.move_file.annotations).toMatchObject({ readOnlyHint: false });
+    for (const name of ['write_file', 'edit_file', 'write_document', 'move_to_trash']) {
       expect(byName[name].annotations).toMatchObject({
         readOnlyHint: false,
         destructiveHint: true,
@@ -361,6 +367,11 @@ describe('DesktopBridge static tool catalogue', () => {
     expect(byName.edit_file.inputSchema.required).toEqual(
       expect.arrayContaining(['path', 'edits']),
     );
+    expect(byName.read_document.inputSchema.required).toEqual(['path']);
+    expect(Object.keys(byName.write_document.inputSchema.properties)).toEqual(
+      expect.arrayContaining(['path', 'markdown', 'sheets', 'slides']),
+    );
+    expect(byName.move_file.inputSchema.required).toEqual(['source', 'destination']);
     for (const tool of catalog.tools) {
       expect(tool.inputSchema.type).toBe('object');
     }
