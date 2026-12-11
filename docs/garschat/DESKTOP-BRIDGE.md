@@ -76,8 +76,8 @@ Cookie: refreshToken=...; token_provider=...
 **刷新竞争。** 聊天页面和桌面端共用同一个 `refreshToken` cookie，而每次刷新都会轮换它。两个刷新同时带着同一个 cookie 到达时：
 
 - 服务端用比较并交换（CAS）轮换会话：只有一个请求成功轮换并下发新 cookie。
-- 另一个请求（CAS 失败，或晚到且旧 cookie 刚被轮换）在宽限期内（`REFRESH_TOKEN_ROTATION_GRACE_MS`，默认 20 秒）仍得到 `200 {token, user}`，但**不轮换、不下发 refresh cookie**，因此两方最终都使用胜者写入共享 cookie 罐的那一个刷新令牌，不会产生互相失效的两个会话。
-- 只有最近一次被替换的令牌享有宽限；宽限期过后、会话被撤销（改密码、注销、封禁等）后，旧令牌照常返回 `401`。注销时出示刚被轮换的 cookie 也会删除该会话。
+- 另一个请求（CAS 失败，或晚到且旧 cookie 刚被轮换）在宽限期内（上游的 `REFRESH_TOKEN_GRACE_MS`，默认 60 秒；2026-12-11 同步上游后取代本地的 `REFRESH_TOKEN_ROTATION_GRACE_MS`）仍得到 `200 {token, user}`，但**不轮换、不下发 refresh cookie**，因此两方最终都使用胜者写入共享 cookie 罐的那一个刷新令牌，不会产生互相失效的两个会话。
+- 宽限期内被替换的令牌（会话保留最近 10 个被替换的哈希）都享有宽限；宽限期过后、会话被撤销（改密码、注销、封禁等）后，旧令牌照常返回 `401`。注销时出示刚被轮换的 cookie 也会删除该会话。
 - 桌面端在刷新得到 `401`（signed-out）时等待约 1.5 秒后**只重试一次**（`session.fetch` 会重新读取共享 cookie 罐，页面可能已写入新 cookie）；第二次仍是 `401` 才视为未登录。
 
 宽限的代价：在宽限期内，持有刚被替换的 cookie 的一方可以再取得一个访问令牌（有效期 `SESSION_EXPIRY`），但拿不到新的刷新令牌。
@@ -316,7 +316,7 @@ LibreChat 的 `endpoints.agents.toolApproval` 仍可作为聊天内的额外审�
 | `GARS_DESKTOP_BRIDGE_CALL_TIMEOUT_MS` | 可选。每次转发调用的超时，默认 `300000`。 |
 | `GARS_DESKTOP_BRIDGE_MAX_PAYLOAD_BYTES` | 可选。WebSocket 单帧上限和 `/mcp` 请求体上限，默认 `16777216`（16 MiB）。 |
 | `USE_REDIS`、`REDIS_URI`、`REDIS_KEY_PREFIX`、`USE_REDIS_CLUSTER`、`REDIS_CA` 等 | LibreChat 现有的 Redis 设置。`USE_REDIS=true` 时启用多实例模式（第 7 节），无需新增变量。 |
-| `REFRESH_TOKEN_ROTATION_GRACE_MS` | 可选。刷新令牌轮换后旧令牌的宽限期，默认 `20000`，`0` 关闭（第 2.1 节）。 |
+| `REFRESH_TOKEN_GRACE_MS` | 可选（上游变量）。刷新令牌轮换后旧令牌的宽限期，默认 `60000`，`0` 关闭（第 2.1 节）。旧的 `REFRESH_TOKEN_ROTATION_GRACE_MS` 已不再读取。 |
 
 阶段 1（同机环回）中桌面端也读取同名的 `GARS_DESKTOP_MCP_TOKEN` 作为环回端口的令牌。两种模式不要同时配置同一个 `gars-local-fs` 名称；阶段 3 的配置不连接桌面端口。
 
@@ -414,7 +414,7 @@ npx jest src/auth/localRefresh.grace.spec.ts   # 需要先 npm run build:data-sc
 - MCP 端点：`503`、`401`、`400`、`403`、`405`、`413`；超过 3 MB 的写入；静态和转发的 `tools/list`；`tools/call` 只到达调用者本人的桌面；无桌面错误；跨用户隔离；断线、超时和非法结果。
 - 多实例（`cluster.spec.js`，两个实例共享假 Redis）：A 签发、B 兑换且只能一次；A 上的 MCP 和 `request()` 到达 B 上的桌面（含桌面 JSON-RPC 错误码）；B 上新连接以 `4001` 关闭 A 上的旧连接；A 上注销以 `4003` 关闭 B 上的桌面并作废票据；A 报告 B 上的连接状态；转发调用的断线、取消、超时错误码；Redis 故障时 `503` 和 `DESKTOP_BRIDGE_UNAVAILABLE`；心跳修复丢失的归属并让位于更新的连接；无 Redis 时保持进程内行为。
 - 子路径（`basePath.spec.js`）：子路径推导规则；`wsPath` 带子路径；带和不带子路径的升级都被接受；其他路径不处理且不消耗票据。
-- 刷新宽限（`packages/api/src/auth/localRefresh.grace.spec.ts`，真实 MongoDB 内存实例）：同一 cookie 的两个并发刷新都成功且只轮换一次；新 cookie 可继续刷新；宽限期过后旧 cookie 失败；只有最近被替换的令牌有宽限；宽限为 0 时立即失效；注销出示刚轮换的 cookie 也删除会话；撤销后没有宽限。
+- 刷新宽限（`packages/api/src/auth/localRefresh.grace.spec.ts`，真实 MongoDB 内存实例）：同一 cookie 的两个并发刷新都成功且只轮换一次；新 cookie 可继续刷新；宽限期过后旧 cookie 失败；宽限为 0 时立即失效；注销出示刚轮换的 cookie 也删除会话；撤销后没有宽限。
 
 手工联调（使用已运行的后端；脚本只打印请求的方法和工具名，写入默认被拒绝）：
 

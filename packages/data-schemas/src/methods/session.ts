@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type * as t from '~/types/session';
 import { createIndexesWithRetry } from '~/utils/retry';
 import { signPayload, hashToken } from '~/crypto';
@@ -16,11 +17,15 @@ export class SessionError extends Error {
 /** Default refresh token expiry: 7 days in milliseconds */
 export const DEFAULT_REFRESH_TOKEN_EXPIRY: number = 1000 * 60 * 60 * 24 * 7;
 
-/** Default window in which a just-rotated refresh token is still honoured: 20 seconds. */
-export const DEFAULT_REFRESH_ROTATION_GRACE_MS: number = 20_000;
-
-/** `generateRefreshToken` lost a rotation race: another refresh rotated the session first. */
+/** `SessionError` code for a rotation that another request completed first. */
 export const REFRESH_TOKEN_ROTATED = 'REFRESH_TOKEN_ROTATED';
+
+/**
+ * How many replaced tokens a session keeps for `findSession`'s grace window. A session rotates once
+ * per refresh round, so more rounds than this inside one window are not expected; the cap only
+ * bounds the document.
+ */
+const MAX_PREVIOUS_REFRESH_TOKENS = 10;
 
 // Factory function that takes mongoose instance and returns the methods
 export function createSessionMethods(mongoose: typeof import('mongoose')): {
@@ -37,14 +42,7 @@ export function createSessionMethods(mongoose: typeof import('mongoose')): {
     options: t.UpsertSessionOptions,
   ) => Promise<t.ISession>;
   ensureSessionIndexes: () => Promise<void>;
-  generateRefreshToken: (
-    session: t.ISession,
-    options?: t.GenerateRefreshTokenOptions,
-  ) => Promise<string>;
-  findRotatedSession: (params: {
-    userId: string;
-    refreshToken: string;
-  }) => Promise<t.ISession | null>;
+  generateRefreshToken: (session: t.ISession) => Promise<string>;
   deleteAllUserSessions: (
     userId: string | { userId: string },
     options?: t.DeleteAllSessionsOptions,
@@ -81,6 +79,7 @@ export function createSessionMethods(mongoose: typeof import('mongoose')): {
       const currentSession = new Session({
         user: userId,
         expiration: options.expiration || new Date(Date.now() + expiresIn),
+        ...(options.authMethod ? { authMethod: options.authMethod } : {}),
       });
       const refreshToken = await generateRefreshToken(currentSession);
 
@@ -112,6 +111,9 @@ export function createSessionMethods(mongoose: typeof import('mongoose')): {
       };
       if (options.tenantId) {
         update.tenantId = options.tenantId;
+      }
+      if (options.authMethod) {
+        update.authMethod = options.authMethod;
       }
       const session = await Session.findOneAndUpdate(
         { user: userId, refreshTokenHash },
@@ -148,7 +150,19 @@ export function createSessionMethods(mongoose: typeof import('mongoose')): {
 
       if (params.refreshToken) {
         const tokenHash = await hashToken(params.refreshToken);
-        query.refreshTokenHash = tokenHash;
+        if (options.graceMs) {
+          const rotatedAfter = new Date(Date.now() - options.graceMs);
+          query.$or = [
+            { refreshTokenHash: tokenHash },
+            {
+              previousRefreshTokens: {
+                $elemMatch: { hash: tokenHash, rotatedAt: { $gt: rotatedAfter } },
+              },
+            },
+          ];
+        } else {
+          query.refreshTokenHash = tokenHash;
+        }
       }
 
       if (params.userId) {
@@ -200,9 +214,7 @@ export function createSessionMethods(mongoose: typeof import('mongoose')): {
       const query: Record<string, unknown> = {};
 
       if (params.refreshToken) {
-        const tokenHash = await hashToken(params.refreshToken);
-        /** A cookie rotated moments ago by a concurrent refresh still names its session. */
-        query.$or = [{ refreshTokenHash: tokenHash }, { previousRefreshTokenHash: tokenHash }];
+        query.refreshTokenHash = await hashToken(params.refreshToken);
       }
 
       if (params.sessionId) {
@@ -264,41 +276,9 @@ export function createSessionMethods(mongoose: typeof import('mongoose')): {
   }
 
   /**
-   * Finds the session whose refresh token was rotated away from `refreshToken` less than the
-   * grace window ago. Only the refresh flow uses this, to answer a request that raced with the
-   * rotation; it never matches once the window has passed or after another rotation.
+   * Generates a refresh token for a session
    */
-  async function findRotatedSession(params: {
-    userId: string;
-    refreshToken: string;
-  }): Promise<t.ISession | null> {
-    try {
-      if (!params.userId || !params.refreshToken) {
-        throw new SessionError('User and refresh token are required', 'INVALID_SEARCH_PARAMS');
-      }
-      const Session = mongoose.models.Session;
-      const now = new Date();
-      return await Session.findOne({
-        user: params.userId,
-        previousRefreshTokenHash: await hashToken(params.refreshToken),
-        previousRefreshTokenExpiresAt: { $gt: now },
-        expiration: { $gt: now },
-      }).exec();
-    } catch (error) {
-      logger.error('[findRotatedSession] Error finding session:', error);
-      throw new SessionError('Failed to find session', 'FIND_SESSION_FAILED');
-    }
-  }
-
-  /**
-   * Generates a refresh token for a session. For a stored session this is a rotation: it
-   * replaces the hash only if no concurrent refresh rotated the session first (otherwise it
-   * throws `REFRESH_TOKEN_ROTATED`), and keeps the replaced hash valid for the grace window.
-   */
-  async function generateRefreshToken(
-    session: t.ISession,
-    options: t.GenerateRefreshTokenOptions = {},
-  ): Promise<string> {
+  async function generateRefreshToken(session: t.ISession): Promise<string> {
     if (!session || !session.user) {
       throw new SessionError('Invalid session object', 'INVALID_SESSION');
     }
@@ -319,40 +299,47 @@ export function createSessionMethods(mongoose: typeof import('mongoose')): {
           /** `iat` is whole seconds, too coarse to order this token against a password reset that
            * lands in the same second. `isTokenRetired` reads this claim to settle that exactly. */
           issuedAtMs: Date.now(),
+          /** Tokens minted in the same millisecond would otherwise be identical, and a rotation
+           * that reproduced the current token would leave its hash, and so the race, open. */
+          jti: randomUUID(),
         },
         secret: process.env.JWT_REFRESH_SECRET!,
         expirationTime: Math.floor((expiresIn - Date.now()) / 1000),
       });
 
       const refreshTokenHash = await hashToken(refreshToken);
-      const previousHash = session.refreshTokenHash;
-      if (session.isNew !== false || !previousHash || !session._id) {
+      const replaced = session.isNew ? undefined : session.refreshTokenHash;
+      if (!replaced) {
         session.refreshTokenHash = refreshTokenHash;
         await session.save();
         return refreshToken;
       }
 
-      const graceMs = Math.max(0, options.rotationGraceMs ?? DEFAULT_REFRESH_ROTATION_GRACE_MS);
-      const previousRefreshTokenExpiresAt = new Date(Date.now() + graceMs);
-      const result = await mongoose.models.Session.updateOne(
-        { _id: session._id, refreshTokenHash: previousHash },
+      /**
+       * Two refreshes can read the session before either rotates it. Only the first may replace the
+       * hash: if both did, the stored hash and the cookie the browser keeps could name different
+       * tokens, and every later refresh would be refused.
+       */
+      const { matchedCount } = await mongoose.models.Session.updateOne(
+        { _id: session._id, refreshTokenHash: replaced },
         {
-          $set: {
-            refreshTokenHash,
-            previousRefreshTokenHash: previousHash,
-            previousRefreshTokenExpiresAt,
+          $set: { refreshTokenHash },
+          $push: {
+            previousRefreshTokens: {
+              $each: [{ hash: replaced, rotatedAt: new Date() }],
+              $slice: -MAX_PREVIOUS_REFRESH_TOKENS,
+            },
           },
         },
       );
-      if (result.matchedCount === 0) {
-        throw new SessionError('Session was rotated concurrently', REFRESH_TOKEN_ROTATED);
+      if (!matchedCount) {
+        throw new SessionError('Refresh token was already rotated', REFRESH_TOKEN_ROTATED);
       }
       session.refreshTokenHash = refreshTokenHash;
-      session.previousRefreshTokenHash = previousHash;
-      session.previousRefreshTokenExpiresAt = previousRefreshTokenExpiresAt;
+
       return refreshToken;
     } catch (error) {
-      if (error instanceof SessionError && error.code === REFRESH_TOKEN_ROTATED) {
+      if (error instanceof SessionError) {
         throw error;
       }
       logger.error('[generateRefreshToken] Error generating refresh token:', error);
@@ -368,7 +355,6 @@ export function createSessionMethods(mongoose: typeof import('mongoose')): {
     upsertSession,
     ensureSessionIndexes,
     generateRefreshToken,
-    findRotatedSession,
     deleteAllUserSessions,
   };
 }

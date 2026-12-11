@@ -6,6 +6,17 @@ const sessionSchema: Schema<ISession> = new Schema({
     type: String,
     required: true,
   },
+  /** The tokens the latest rotations replaced, oldest first, which `findSession` can match briefly. */
+  previousRefreshTokens: {
+    type: [
+      {
+        _id: false,
+        hash: { type: String, required: true },
+        rotatedAt: { type: Date, required: true },
+      },
+    ],
+    default: undefined,
+  },
   expiration: {
     type: Date,
     required: true,
@@ -20,19 +31,13 @@ const sessionSchema: Schema<ISession> = new Schema({
     type: String,
     index: true,
   },
-  /** The refresh token this session rotated away from, honoured until `previousRefreshTokenExpiresAt`. */
-  previousRefreshTokenHash: {
+  authMethod: {
     type: String,
-  },
-  previousRefreshTokenExpiresAt: {
-    type: Date,
   },
 });
 
 sessionSchema.index({ user: 1, refreshTokenHash: 1 }, { unique: true });
 /** `deleteSession({ refreshToken })` has no user in its filter, so the compound index above cannot serve it. */
 sessionSchema.index({ refreshTokenHash: 1 });
-/** Logout with a just-rotated cookie deletes by the previous hash. */
-sessionSchema.index({ previousRefreshTokenHash: 1 }, { sparse: true });
 
 export default sessionSchema;

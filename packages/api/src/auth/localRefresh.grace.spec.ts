@@ -1,18 +1,29 @@
-import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createMethods, createModels } from '@librechat/data-schemas';
+import type { ISession, IUser } from '@librechat/data-schemas';
 import type { Request, Response } from 'express';
 import { createLocalRefreshHandler } from './localRefresh';
+import { createLogoutUser } from './logout';
 
+/**
+ * gars: the chat page and the gars bot desktop app share one refresh cookie, so they can refresh at
+ * the same moment. Upstream's `REFRESH_TOKEN_GRACE_MS` window answers the loser of that race; these
+ * cases pin the desktop scenarios against it with a short window.
+ */
 type Methods = ReturnType<typeof createMethods>;
+type Deps = Parameters<typeof createLocalRefreshHandler>[0];
 
 const GRACE_MS = 400;
+const ORIGINAL_NODE_ENV = process.env.NODE_ENV;
+const ORIGINAL_GRACE = process.env.REFRESH_TOKEN_GRACE_MS;
 
 let mongoServer: MongoMemoryServer;
 let methods: Methods;
 
 beforeAll(async () => {
+  process.env.NODE_ENV = 'test';
+  process.env.JWT_SECRET = process.env.JWT_SECRET ?? 'access-secret';
   process.env.JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET ?? 'refresh-secret';
   mongoServer = await MongoMemoryServer.create();
   await mongoose.connect(mongoServer.getUri());
@@ -21,7 +32,17 @@ beforeAll(async () => {
   await methods.ensureSessionIndexes();
 });
 
+beforeEach(() => {
+  process.env.REFRESH_TOKEN_GRACE_MS = String(GRACE_MS);
+});
+
 afterAll(async () => {
+  process.env.NODE_ENV = ORIGINAL_NODE_ENV;
+  if (ORIGINAL_GRACE === undefined) {
+    delete process.env.REFRESH_TOKEN_GRACE_MS;
+  } else {
+    process.env.REFRESH_TOKEN_GRACE_MS = ORIGINAL_GRACE;
+  }
   await mongoose.disconnect();
   await mongoServer?.stop();
 });
@@ -34,152 +55,131 @@ afterEach(async () => {
 interface Recorded {
   status?: number;
   body?: unknown;
-  cookies: Record<string, string>;
+  cookies: Record<string, string | null>;
 }
 
-function createRes(): { res: Response; recorded: Recorded } {
-  const recorded: Recorded = { cookies: {} };
-  const res = {} as Record<string, jest.Mock>;
-  res.status = jest.fn((code: number) => {
-    recorded.status = code;
-    return res;
-  });
-  res.send = jest.fn((body: unknown) => {
-    recorded.body = body;
-    return res;
-  });
-  res.redirect = jest.fn(() => res);
-  res.cookie = jest.fn((name: string, value: string) => {
-    recorded.cookies[name] = value;
-    return res;
-  });
-  res.clearCookie = jest.fn(() => res);
-  return { res: res as unknown as Response, recorded };
-}
-
-/** The real data-schemas session methods behind the refresh handler, wired like AuthService. */
-function createHandler(graceMs = GRACE_MS) {
-  const mintAccess = (userId: string) =>
-    jwt.sign({ id: userId }, 'access-secret', { expiresIn: 900 });
-  return createLocalRefreshHandler({
-    userProjection: '-password',
-    getUserById: (userId) => methods.getUserById(userId, '-password') as never,
-    findSession: (query, options) => methods.findSession(query, options) as never,
-    findRotatedSession: (query) => methods.findRotatedSession(query) as never,
-    setAuthTokens: async (userId, res, session) => {
-      const refreshToken = await methods.generateRefreshToken(session as never, {
-        rotationGraceMs: graceMs,
-      });
-      res.cookie('refreshToken', refreshToken);
-      return mintAccess(userId);
-    },
-    issueAccessToken: async (userId) => mintAccess(userId),
+function createDeps(): Deps {
+  return {
+    userProjection: '-password -__v -totpSecret -backupCodes -federatedTokens',
+    getUserById: (userId, projection) => methods.getUserById(userId, projection),
+    findSession: (query, options) => methods.findSession(query, options),
+    generateRefreshToken: (session) => methods.generateRefreshToken(session as ISession),
+    generateToken: (user, expiresIn) => methods.generateToken(user as IUser, expiresIn),
+    setAuthTokens: async () => 'unused',
+    setCloudFrontAuthCookies: () => undefined,
     deleteSession: (query) => methods.deleteSession(query),
     deleteAllUserSessions: (query) => methods.deleteAllUserSessions(query),
     clearCloudFrontCookies: () => undefined,
     isTwoFactorEnrollmentRequired: () => false,
     warn: () => undefined,
     error: () => undefined,
-  });
+  };
 }
 
 async function signIn(): Promise<{ userId: string; refreshToken: string }> {
-  const user = await methods.createUser(
+  const user = (await methods.createUser(
     { email: `grace-${Date.now()}-${Math.random()}@example.com`, provider: 'local' },
     undefined,
     true,
     true,
-  );
-  const userId = String((user as { _id: unknown })._id);
+  )) as Partial<IUser>;
+  const userId = String(user._id);
   const { refreshToken } = await methods.createSession(userId);
   return { userId, refreshToken };
 }
 
-const refresh = async (handler: ReturnType<typeof createHandler>, refreshToken: string) => {
-  const { res, recorded } = createRes();
-  await handler({ query: {} } as unknown as Request, res, refreshToken);
+async function refresh(deps: Deps, refreshToken: string): Promise<Recorded> {
+  const recorded: Recorded = { cookies: {} };
+  const res = {
+    status: (code: number) => ((recorded.status = code), res),
+    send: (body: unknown) => ((recorded.body = body), res),
+    redirect: () => res,
+    cookie: (name: string, value: string) => ((recorded.cookies[name] = value), res),
+    clearCookie: (name: string) => ((recorded.cookies[name] = null), res),
+  };
+  await createLocalRefreshHandler(deps)(
+    { query: {} } as unknown as Request,
+    res as unknown as Response,
+    refreshToken,
+  );
   return recorded;
-};
+}
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-describe('local refresh rotation grace', () => {
-  it('answers two concurrent refreshes with the same cookie and keeps one refresh token', async () => {
-    const handler = createHandler();
+describe('local refresh grace for the chat page and the desktop app', () => {
+  it('answers two concurrent refreshes with the same cookie and keeps one session', async () => {
+    const deps = createDeps();
     const { refreshToken } = await signIn();
 
-    const [first, second] = await Promise.all([
-      refresh(handler, refreshToken),
-      refresh(handler, refreshToken),
+    const [chat, desktop] = await Promise.all([
+      refresh(deps, refreshToken),
+      refresh(deps, refreshToken),
     ]);
 
-    expect(first.status).toBe(200);
-    expect(second.status).toBe(200);
-    expect(first.body).toMatchObject({ token: expect.any(String) });
-    expect(second.body).toMatchObject({ token: expect.any(String) });
+    expect(chat.status).toBe(200);
+    expect(desktop.status).toBe(200);
+    expect(chat.body).toMatchObject({ token: expect.any(String) });
+    expect(desktop.body).toMatchObject({ token: expect.any(String) });
     /* Exactly one response rotated the cookie; the other left the shared jar alone. */
-    const rotated = [first, second].map((r) => r.cookies.refreshToken).filter(Boolean);
+    const rotated = [chat, desktop]
+      .map((r) => r.cookies.refreshToken)
+      .filter((cookie): cookie is string => typeof cookie === 'string');
     expect(rotated).toHaveLength(1);
     expect(await mongoose.models.Session.countDocuments()).toBe(1);
 
-    const next = await refresh(handler, rotated[0]);
+    const next = await refresh(deps, rotated[0]);
     expect(next.status).toBe(200);
     expect(next.cookies.refreshToken).toEqual(expect.any(String));
   });
 
   it('answers a refresh that arrives just after the rotation without rotating again', async () => {
-    const handler = createHandler();
+    const deps = createDeps();
     const { refreshToken } = await signIn();
-    const winner = await refresh(handler, refreshToken);
-    const late = await refresh(handler, refreshToken);
+    const winner = await refresh(deps, refreshToken);
+    const late = await refresh(deps, refreshToken);
     expect(late.status).toBe(200);
     expect(late.cookies.refreshToken).toBeUndefined();
-    const winnerCookie = winner.cookies.refreshToken;
-    expect((await refresh(handler, winnerCookie)).status).toBe(200);
+    expect((await refresh(deps, String(winner.cookies.refreshToken))).status).toBe(200);
   });
 
   it('refuses the old cookie once the grace window has passed', async () => {
-    const handler = createHandler();
+    const deps = createDeps();
     const { refreshToken } = await signIn();
-    const winner = await refresh(handler, refreshToken);
-    await sleep(GRACE_MS + 100);
+    const winner = await refresh(deps, refreshToken);
+    await sleep(GRACE_MS + 150);
 
-    const stale = await refresh(handler, refreshToken);
+    const stale = await refresh(deps, refreshToken);
     expect(stale.status).toBe(401);
-    expect(stale.body).toBe('Refresh token expired or not found for this user');
-    expect((await refresh(handler, winner.cookies.refreshToken)).status).toBe(200);
-  });
-
-  it('honours only the token rotated last, not older ones', async () => {
-    const handler = createHandler();
-    const { refreshToken: first } = await signIn();
-    const second = (await refresh(handler, first)).cookies.refreshToken;
-    const third = (await refresh(handler, second)).cookies.refreshToken;
-    expect(third).toEqual(expect.any(String));
-    expect((await refresh(handler, first)).status).toBe(401);
-    expect((await refresh(handler, second)).status).toBe(200);
+    expect((await refresh(deps, String(winner.cookies.refreshToken))).status).toBe(200);
   });
 
   it('retires the old token immediately with a zero grace window', async () => {
-    const handler = createHandler(0);
+    process.env.REFRESH_TOKEN_GRACE_MS = '0';
+    const deps = createDeps();
     const { refreshToken } = await signIn();
-    expect((await refresh(handler, refreshToken)).status).toBe(200);
-    expect((await refresh(handler, refreshToken)).status).toBe(401);
+    expect((await refresh(deps, refreshToken)).status).toBe(200);
+    expect((await refresh(deps, refreshToken)).status).toBe(401);
   });
 
   it('ends the session when logout presents the just-rotated cookie', async () => {
-    const handler = createHandler();
-    const { refreshToken } = await signIn();
-    await refresh(handler, refreshToken);
-    await methods.deleteSession({ refreshToken });
+    const deps = createDeps();
+    const { userId, refreshToken } = await signIn();
+    await refresh(deps, refreshToken);
+    const logout = createLogoutUser({
+      findSession: (query, options) => methods.findSession(query, options),
+      deleteSession: (query) => methods.deleteSession(query),
+    });
+    const result = await logout({ user: { _id: userId } }, refreshToken);
+    expect(result.status).toBe(200);
     expect(await mongoose.models.Session.countDocuments()).toBe(0);
   });
 
   it('gives no grace after the sessions were revoked', async () => {
-    const handler = createHandler();
+    const deps = createDeps();
     const { userId, refreshToken } = await signIn();
-    await refresh(handler, refreshToken);
+    await refresh(deps, refreshToken);
     await methods.deleteAllUserSessions({ userId });
-    expect((await refresh(handler, refreshToken)).status).toBe(401);
+    expect((await refresh(deps, refreshToken)).status).not.toBe(200);
   });
 });

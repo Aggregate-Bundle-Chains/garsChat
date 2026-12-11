@@ -14,9 +14,11 @@ import {
   multiConvoPermissionsSchema,
   mcpServersPermissionsSchema,
   schedulesPermissionsSchema,
+  projectsPermissionsSchema,
   sharedLinksPermissionsSchema,
   peoplePickerPermissionsSchema,
   remoteAgentsPermissionsSchema,
+  agentEventsPermissionsSchema,
   temporaryChatPermissionsSchema,
   fileCitationsPermissionsSchema,
 } from './permissions';
@@ -122,6 +124,11 @@ const defaultRolesSchema = z.object({
         [Permissions.USE]: z.boolean().default(true),
         [Permissions.CREATE]: z.boolean().default(true),
       }),
+      [PermissionTypes.PROJECTS]: projectsPermissionsSchema.extend({
+        [Permissions.USE]: z.boolean().default(true),
+        [Permissions.CREATE]: z.boolean().default(true),
+      }),
+      [PermissionTypes.AGENT_EVENTS]: agentEventsPermissionsSchema,
     }),
   }),
   [SystemRoles.USER]: roleSchema.extend({
@@ -148,6 +155,7 @@ export const roleDefaults = defaultRolesSchema.parse({
         [Permissions.USE]: true,
         [Permissions.CREATE]: true,
         [Permissions.SHARE]: true,
+        [Permissions.SHARE_GROUPS]: true,
         [Permissions.SHARE_PUBLIC]: true,
       },
       [PermissionTypes.BOOKMARKS]: {
@@ -164,6 +172,7 @@ export const roleDefaults = defaultRolesSchema.parse({
         [Permissions.USE]: true,
         [Permissions.CREATE]: true,
         [Permissions.SHARE]: true,
+        [Permissions.SHARE_GROUPS]: true,
         [Permissions.SHARE_PUBLIC]: true,
       },
       [PermissionTypes.MULTI_CONVO]: {
@@ -196,6 +205,7 @@ export const roleDefaults = defaultRolesSchema.parse({
         [Permissions.USE]: true,
         [Permissions.CREATE]: true,
         [Permissions.SHARE]: true,
+        [Permissions.SHARE_GROUPS]: true,
         [Permissions.SHARE_PUBLIC]: true,
         [Permissions.CONFIGURE_OBO]: true,
       },
@@ -203,12 +213,14 @@ export const roleDefaults = defaultRolesSchema.parse({
         [Permissions.USE]: true,
         [Permissions.CREATE]: true,
         [Permissions.SHARE]: true,
+        [Permissions.SHARE_GROUPS]: true,
         [Permissions.SHARE_PUBLIC]: true,
       },
       [PermissionTypes.SKILLS]: {
         [Permissions.USE]: true,
         [Permissions.CREATE]: true,
         [Permissions.SHARE]: true,
+        [Permissions.SHARE_GROUPS]: true,
         [Permissions.SHARE_PUBLIC]: true,
       },
       [PermissionTypes.SHARED_LINKS]: {
@@ -220,6 +232,14 @@ export const roleDefaults = defaultRolesSchema.parse({
         [Permissions.USE]: true,
         [Permissions.CREATE]: true,
       },
+      [PermissionTypes.PROJECTS]: {
+        [Permissions.USE]: true,
+        [Permissions.CREATE]: true,
+      },
+      [PermissionTypes.AGENT_EVENTS]: {
+        [Permissions.USE]: false,
+        [Permissions.CREATE]: false,
+      },
     },
   },
   [SystemRoles.USER]: {
@@ -229,6 +249,7 @@ export const roleDefaults = defaultRolesSchema.parse({
         [Permissions.USE]: true,
         [Permissions.CREATE]: true,
         [Permissions.SHARE]: false,
+        [Permissions.SHARE_GROUPS]: false,
         [Permissions.SHARE_PUBLIC]: false,
       },
       [PermissionTypes.BOOKMARKS]: {},
@@ -237,6 +258,7 @@ export const roleDefaults = defaultRolesSchema.parse({
         [Permissions.USE]: true,
         [Permissions.CREATE]: true,
         [Permissions.SHARE]: false,
+        [Permissions.SHARE_GROUPS]: false,
         [Permissions.SHARE_PUBLIC]: false,
       },
       [PermissionTypes.MULTI_CONVO]: {},
@@ -257,6 +279,7 @@ export const roleDefaults = defaultRolesSchema.parse({
         [Permissions.USE]: true,
         [Permissions.CREATE]: false,
         [Permissions.SHARE]: false,
+        [Permissions.SHARE_GROUPS]: false,
         [Permissions.SHARE_PUBLIC]: false,
         [Permissions.CONFIGURE_OBO]: false,
       },
@@ -264,12 +287,14 @@ export const roleDefaults = defaultRolesSchema.parse({
         [Permissions.USE]: false,
         [Permissions.CREATE]: false,
         [Permissions.SHARE]: false,
+        [Permissions.SHARE_GROUPS]: false,
         [Permissions.SHARE_PUBLIC]: false,
       },
       [PermissionTypes.SKILLS]: {
         [Permissions.USE]: true,
         [Permissions.CREATE]: true,
         [Permissions.SHARE]: false,
+        [Permissions.SHARE_GROUPS]: false,
         [Permissions.SHARE_PUBLIC]: false,
       },
       [PermissionTypes.SHARED_LINKS]: {
@@ -280,6 +305,14 @@ export const roleDefaults = defaultRolesSchema.parse({
       [PermissionTypes.SCHEDULES]: {
         [Permissions.USE]: true,
         [Permissions.CREATE]: true,
+      },
+      [PermissionTypes.PROJECTS]: {
+        [Permissions.USE]: true,
+        [Permissions.CREATE]: true,
+      },
+      [PermissionTypes.AGENT_EVENTS]: {
+        [Permissions.USE]: false,
+        [Permissions.CREATE]: false,
       },
     },
   },

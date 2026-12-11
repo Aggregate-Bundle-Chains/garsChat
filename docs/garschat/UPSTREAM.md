@@ -53,7 +53,7 @@ Config and assets, which a tag almost never conflicts with:
 - `client/public/assets/apple-touch-icon-180x180.png`
 - `client/public/assets/icon-192x192.png`
 - `client/public/assets/maskable-icon.png`
-- `.env.example` — `APP_TITLE`, `CUSTOM_FOOTER`, `HELP_AND_FAQ_URL`, `CONFIG_PATH`, registration comments, the Qwen, DeepSeek, and private endpoint variables, the empty `GARS_DESKTOP_MCP_TOKEN` block for the desktop bridge, and the commented `REFRESH_TOKEN_ROTATION_GRACE_MS` line
+- `.env.example` — `APP_TITLE`, `CUSTOM_FOOTER`, `HELP_AND_FAQ_URL`, `CONFIG_PATH`, registration comments, the Qwen, DeepSeek, and private endpoint variables, the empty `GARS_DESKTOP_MCP_TOKEN` block for the desktop bridge, and a gars note on upstream's `REFRESH_TOKEN_GRACE_MS` (it also covers the desktop refresh race)
 
 Core files. Keep these diffs small and re-apply them by hand when a tag edits the same lines:
 
@@ -65,9 +65,10 @@ Core files. Keep these diffs small and re-apply them by hand when a tag edits th
 - `client/src/components/Chat/Landing.tsx` — welcome string uses `configuredCopy`
 - `client/src/components/Chat/Footer.tsx` — footer string uses `configuredCopy`. The fallback, used on the login screen because anonymous `/api/config` omits `customFooter`, is `com_ui_gars_footer` instead of the LibreChat link
 - `client/src/components/Chat/__tests__/Footer.spec.tsx` — that fallback
-- `client/src/components/Auth/AuthLayout.tsx` — login logo size and title fallback. The logo is square and includes a wordmark, so the slot is larger than upstream's 40px bar. Light theme shows `logo.svg`. The `dark` class, which the theme already puts on the document for dark and high-contrast dark, shows `logo-dark.png`
+- `client/src/components/Auth/AuthLayout.tsx` — login logo slot size (`h-48 w-48 sm:h-56 sm:w-56`) and `CHROME_REM` to match it. The logo is square and includes a wordmark, so the slot is larger than upstream's 40px bar. The image itself is upstream's `Brand/Logo` component
+- `client/src/components/Brand/Logo.tsx` — bundled dark logo `assets/logo-dark.png` (`DEFAULT_DARK_LOGO`), shown under the `dark` class unless `interface.logo` / `APP_LOGO_URL` configures a light logo without a dark one, and the `gars bot` title fallback. `assets/logo.svg` is upstream's bundled default and is the gars file
 - `client/src/components/Auth/Footer.tsx` — login and registration footer is `com_ui_gars_footer`. Upstream used this bar only for privacy and terms links, which this deployment does not publish
-- `client/src/components/OAuth/Shell.tsx` — same logo slot, including the dark-theme image
+- `client/src/components/OAuth/Shell.tsx` — same logo slot, rendering `Brand/Logo`
 - `client/src/locales/en/translation.json`
 - `client/src/locales/zh-Hans/translation.json`
 - `client/src/locales/vi/translation.json`
@@ -76,7 +77,7 @@ Core files. Keep these diffs small and re-apply them by hand when a tag edits th
 - `api/models/index.js` — wraps the exported `deleteAllUserSessions` so password reset, account deletion, bans, and other callers share the same bridge teardown.
 - `packages/api/src/middleware/ban.ts`, `api/cache/banViolation.js`, and `api/server/middleware/checkBan.js` — scope non-browser User-Agent bans to the identified user, including when caching the ban, so a scripted request cannot lock out other users on a shared IP. `banViolation.spec.js` and `checkBan.spec.js` cover the policy.
 - `packages/api/src/auth/sessionRevocation.ts` and `packages/api/src/auth/index.ts` — typed revocation callback and its export. Run `npm run build:api` before running the backend or its focused tests.
-- Refresh rotation grace (the chat page and the desktop share one refresh cookie). `packages/data-schemas/src/methods/session.ts` — `generateRefreshToken` rotates a stored session with a compare-and-set and keeps the replaced hash for `rotationGraceMs`; new `findRotatedSession`; `deleteSession({ refreshToken })` also matches the previous hash. `schema/session.ts` and `types/session.ts` — `previousRefreshTokenHash`, `previousRefreshTokenExpiresAt` and a sparse index. `methods/index.ts`, `src/index.ts` — export `REFRESH_TOKEN_ROTATED` and `DEFAULT_REFRESH_ROTATION_GRACE_MS`. `packages/api/src/auth/localRefresh.ts` — optional `findRotatedSession` and `issueAccessToken` dependencies answer a refresh that lost the rotation race with an access token and no cookie (`localRefresh.grace.spec.ts`). `api/server/services/AuthService.js` — passes `REFRESH_TOKEN_ROTATION_GRACE_MS`, adds `issueAccessToken`. `api/server/controllers/AuthController.js` — wires both into `createLocalRefreshHandler`. Run `npm run build:data-schemas && npm run build:api` afterwards. If upstream adds its own refresh-reuse detection, re-check that a grace hit is not counted as reuse.
+- Refresh rotation grace (the chat page and the desktop share one refresh cookie). Since the 2026-12-11 sync this is upstream's own mechanism (#18957: compare-and-set rotation, last ten replaced hashes, `REFRESH_TOKEN_GRACE_MS`, default 60 s); the local `findRotatedSession` / `issueAccessToken` / `REFRESH_TOKEN_ROTATION_GRACE_MS` implementation was dropped in its favour. `packages/api/src/auth/localRefresh.grace.spec.ts` keeps the desktop scenarios against the upstream API.
 
 Keys added or edited in those three locale files only: `com_auth_welcome_back`, `com_auth_create_account`, `com_ui_gars_welcome`, `com_ui_gars_footer`. Other languages fall back to English for the two new keys.
 
@@ -104,3 +105,15 @@ After replacing `brand-assets/logo_dark.jpg`, rebuild `logo_dark.png`. The field
 ## What stays out of the fork
 
 Do not copy or modify the LibreChat Admin Panel. It is AGPL-3.0. The stock `docker-compose.yml` references that image. `docs/garschat/docker-compose.override.yaml` assigns it a profile so a normal `docker compose up` does not start it. Do not vendor the panel into this repository.
+
+## Sync log
+
+### 2026-12-11 — merge of upstream `main`
+
+By maintainer decision this sync merged upstream `main` rather than a stable tag: `upstream/main` at `0587a819f4e5b535166fdb20699fe8c179679426` (1264 commits after `v0.8.9`), merged into `chore/merge-upstream-20261211` with a real merge commit. Backup of the previous head: `backup/pre-upstream-20261211`.
+
+- Conflicts (14): `.env.example`, `api/models/index.js`, `api/server/index.js`, `api/server/controllers/AuthController.js`, `client/src/components/Auth/AuthLayout.tsx`, `client/src/components/OAuth/Shell.tsx`, `client/src/locales/en/translation.json`, `packages/api/src/auth/index.ts`, `packages/api/src/auth/localRefresh.ts`, `packages/api/src/middleware/ban.ts`, `packages/data-schemas/src/methods/{index,session}.ts`, `packages/data-schemas/src/{schema,types}/session.ts`.
+- Refresh grace: upstream shipped the same fix, so the session, refresh handler, `AuthService.js` and `AuthController.js` take upstream; `REFRESH_TOKEN_ROTATION_GRACE_MS` is replaced by `REFRESH_TOKEN_GRACE_MS`.
+- Logo: upstream added `client/src/components/Brand/Logo.tsx` (configurable `interface.logo`); the gars slot size stays in `AuthLayout.tsx` / `OAuth/Shell.tsx` and the dark logo moved into `Logo.tsx`.
+- Desktop bridge wiring (`api/server/index.js`, `api/models/index.js`, `packages/api/src/auth/index.ts`) and the non-browser ban scope (`ban.ts`) were kept beside upstream's additions.
+
