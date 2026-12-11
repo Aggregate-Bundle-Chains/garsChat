@@ -65,6 +65,7 @@ export function ModelSelectorContent({
     agentsMap,
     modelSpecs,
     mappedEndpoints,
+    listedEndpoints,
     endpointsConfig,
     // State
     searchValue,
@@ -208,9 +209,9 @@ export function ModelSelectorContent({
               selectedValues.modelSpec || '',
             )}
             {/* Render endpoints (will include grouped specs matching endpoint names) */}
-            {renderEndpoints(mappedEndpoints ?? [])}
+            {renderEndpoints(listedEndpoints)}
             {/* Render custom groups (specs with group field not matching any endpoint) */}
-            {renderCustomGroups(modelSpecs || [], mappedEndpoints ?? [])}
+            {renderCustomGroups(modelSpecs || [], listedEndpoints)}
           </>
         )}
       </Menu>

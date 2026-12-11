@@ -8,6 +8,10 @@ interface:
   # Key in client/src/locales/{en,zh-Hans,vi}/translation.json.
   customWelcome: com_ui_gars_welcome
   modelSelect: true
+  # Agents are not listed in the model selector. People reach them from the
+  # sidebar (Agent Marketplace with its "My agents" filter, pinned agents) and
+  # manage them under Workspace > Agents.
+  modelSelectAgents: false
   parameters: true
   # LibreChat's Lia mascot is off so the welcome is the gars bot greeting.
   mascot: false
@@ -30,17 +34,21 @@ endpoints:
   # picker still shows them when the provider rejects the key.
   openAI:
     models:
-      - gpt-5.4
-      - gpt-5.4-mini
-      - gpt-4.1
+      - gpt-6.2-sol
+      - gpt-6.1-terra
+      - gpt-6-luna
   anthropic:
     models:
-      - claude-sonnet-4-6
-      - claude-haiku-4-5
+      - claude-fable-5-2
+      - claude-opus-5-5
+      - claude-sonnet-5-5
+      - claude-haiku-5-5
   google:
     models:
-      - gemini-2.5-pro
-      - gemini-2.5-flash
+      - gemini-4-neon
+      - gemini-4-hydrogen
+      - gemini-4-argon
+      - gemini-3.8-flash
   custom:
     # China. DashScope OpenAI-compatible mode. Keys stay empty until issued.
     - name: Qwen
@@ -48,12 +56,12 @@ endpoints:
       baseURL: '${QWEN_BASE_URL}'
       models:
         default:
-          - qwen-plus
-          - qwen-max
-          - qwen-turbo
+          - qwen3.8-max
+          - qwen3.7-plus
+          - qwen3.8-flash
         fetch: false
       titleConvo: true
-      titleModel: qwen-plus
+      titleModel: qwen3.8-flash
       modelDisplayLabel: Qwen
       iconURL: /assets/qwen.svg
     # Vietnam / Singapore, and a domestic option. OpenAI-compatible.

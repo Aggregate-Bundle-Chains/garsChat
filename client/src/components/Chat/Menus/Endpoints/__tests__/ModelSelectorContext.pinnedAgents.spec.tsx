@@ -128,10 +128,12 @@ function renderRealSelector({
   marketplace = true,
   activateAgents = true,
   hostOnly,
+  config = startupConfig,
 }: {
   marketplace?: boolean;
   activateAgents?: boolean;
   hostOnly?: readonly string[];
+  config?: TStartupConfig;
 } = {}) {
   if (activateAgents) {
     activateCatalog('agents');
@@ -157,7 +159,7 @@ function renderRealSelector({
   } as never;
 
   const content = (
-    <ModelSelectorProvider startupConfig={startupConfig}>
+    <ModelSelectorProvider startupConfig={config}>
       <Probe />
     </ModelSelectorProvider>
   );
@@ -418,5 +420,50 @@ describe('ModelSelectorProvider pinned agents with real query cache', () => {
     await waitFor(() => {
       expect(getAgentsEndpoint()?.models?.map((m) => m.name)).toEqual([own.id]);
     });
+  });
+
+  it('lists agents in the menu by default', async () => {
+    renderRealSelector();
+
+    await waitFor(() => {
+      expect(latestContext?.listedEndpoints.map((ep) => ep.value)).toEqual([
+        EModelEndpoint.agents,
+        EModelEndpoint.openAI,
+      ]);
+    });
+  });
+
+  it('keeps agents out of the menu and search when interface.modelSelectAgents is false', async () => {
+    const config: TStartupConfig = {
+      ...startupConfig,
+      interface: { ...startupConfig.interface!, modelSelectAgents: false },
+    };
+    renderRealSelector({ config });
+
+    await waitFor(() => {
+      expect(getAgentsEndpoint()?.models?.map((m) => m.name)).toEqual([own.id]);
+    });
+    expect(latestContext?.listedEndpoints.map((ep) => ep.value)).toEqual([EModelEndpoint.openAI]);
+
+    act(() => {
+      latestContext!.setSearchValue(own.name!);
+    });
+    await waitFor(() => {
+      expect(latestContext?.searchResults).toEqual([]);
+    });
+
+    /* A chat already using an agent still names it in the selector button. */
+    act(() => {
+      latestContext!.handleSelectModel(getAgentsEndpoint()!, own.id);
+    });
+    expect(
+      getDisplayValue({
+        localize: ((key: string) => key) as never,
+        mappedEndpoints: latestContext!.mappedEndpoints,
+        selectedValues: latestContext!.selectedValues,
+        modelSpecs: [],
+        agentsMap: latestContext!.agentsMap,
+      }),
+    ).toBe('Own');
   });
 });

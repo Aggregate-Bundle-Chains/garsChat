@@ -4286,6 +4286,10 @@ export const interfaceSchema = z
     conversationIcons: z.boolean().optional(),
     mcpServers: mcpServersSchema.optional(),
     modelSelect: z.boolean().optional(),
+    /** Lists the user's agents as a group in the model selector. Set to false to keep the
+     *  selector to models only; agents stay reachable from the sidebar marketplace, the
+     *  workspace and pinned agents, and a chat with an agent still shows it in the header. */
+    modelSelectAgents: z.boolean().optional(),
     /** Set to false during a rolling upgrade, until every API replica supports title ownership and old title jobs drain. */
     runningChatRename: z.boolean().default(true),
     /** Milliseconds between syntax highlights while a code block streams. */
@@ -4623,6 +4627,7 @@ export const interfaceSchema = z
   .prefault({
     playground: true,
     modelSelect: true,
+    modelSelectAgents: true,
     runningChatRename: true,
     codeHighlightThrottleMs: DEFAULT_CODE_HIGHLIGHT_THROTTLE_MS,
     agentSelectorLimit: DEFAULT_AGENT_SELECTOR_LIMIT,

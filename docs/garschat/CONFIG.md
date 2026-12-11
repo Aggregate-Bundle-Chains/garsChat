@@ -41,7 +41,9 @@ Built-in providers read their keys from the environment. `user_provided` is not 
 | `ANTHROPIC_API_KEY` | Anthropic. `user_provided` in the example. |
 | `GOOGLE_KEY` | Google Gemini. `user_provided` in the example. |
 
-Model ids for those three are listed under `endpoints.openAI`, `endpoints.anthropic`, and `endpoints.google` in the yaml file. The lists are not fetched from the providers.
+Model ids for those three are listed under `endpoints.openAI`, `endpoints.anthropic`, and `endpoints.google` in the yaml file. The lists are not fetched from the providers. They hold each provider's newest models: OpenAI `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`; Anthropic `claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`; Google `gemini-4-neon`, `gemini-4-hydrogen`, `gemini-4-argon`, `gemini-3.8-flash`.
+
+`interface.modelSelectAgents: false` keeps agents out of the model selector, so it lists models only. People open agents from the sidebar: the Agent Marketplace (its "My agents" filter shows their own), agents pinned to the chat list, and Workspace > Agents to create and edit them. A chat already using an agent still shows that agent in the selector button. Set it to `true` (the LibreChat default) to list agents in the selector again.
 
 Custom endpoints read the key and base URL from the environment. The example leaves the keys blank. The base URLs are public hosts, not secrets. A chat with a blank key fails authentication. That is expected.
 
@@ -54,7 +56,7 @@ Custom endpoints read the key and base URL from the environment. The example lea
 | `PRIVATE_API_KEY` | Key for a private OpenAI-compatible server. Empty. |
 | `PRIVATE_BASE_URL` | vLLM, Ollama, or another server. The example points at `http://127.0.0.1:8000/v1`. Change the host and port to match the server. The model id in the picker is `local-model` until the yaml list is edited to the server's id. |
 
-Qwen models in the yaml file: `qwen-plus`, `qwen-max`, `qwen-turbo`. DeepSeek: `deepseek-flash`, `deepseek-v4-pro`, with `max_tokens: 65536` (DeepSeek's default without it is 8K output, too short for long documents). Fetch is off, so the names stay visible without a successful provider call.
+Qwen models in the yaml file: `qwen3.8-max`, `qwen3.7-plus`, `qwen3.8-flash` (titles use `qwen3.8-flash`). DeepSeek: `deepseek-flash`, `deepseek-v4-pro`, with `max_tokens: 65536` (DeepSeek's default without it is 8K output, too short for long documents). Fetch is off, so the names stay visible without a successful provider call.
 
 ## SSO placeholders
 

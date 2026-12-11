@@ -27,6 +27,10 @@ type ModelSelectorContextType = {
   // LibreChat
   modelSpecs: t.TModelSpec[];
   mappedEndpoints: Endpoint[];
+  /** The endpoints the menu lists: `mappedEndpoints` without the agents group when
+   *  `interface.modelSelectAgents` is off. The header still resolves a chat's agent from
+   *  `mappedEndpoints`. */
+  listedEndpoints: Endpoint[];
   agentsMap: t.TAgentsMap | undefined;
   endpointsConfig: t.TEndpointsConfig;
 
@@ -119,6 +123,15 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
     only,
   });
 
+  const listsAgents = only != null || startupConfig?.interface?.modelSelectAgents !== false;
+  const listedEndpoints = useMemo(
+    () =>
+      listsAgents
+        ? mappedEndpoints
+        : mappedEndpoints.filter((entry) => !isAgentsEndpoint(entry.value)),
+    [listsAgents, mappedEndpoints],
+  );
+
   const getModelDisplayName = useCallback(
     (endpoint: Endpoint, model: string): string => {
       const customName = getModelName(endpoint, model);
@@ -179,9 +192,9 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
     if (!searchValue) {
       return null;
     }
-    const allItems = [...modelSpecs, ...mappedEndpoints];
+    const allItems = [...modelSpecs, ...listedEndpoints];
     return filterItems(allItems, searchValue, agentsMap, localize);
-  }, [searchValue, modelSpecs, mappedEndpoints, agentsMap, localize]);
+  }, [searchValue, modelSpecs, listedEndpoints, agentsMap, localize]);
 
   const setDebouncedSearchValue = useMemo(
     () =>
@@ -269,6 +282,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
       agentsMap,
       modelSpecs,
       mappedEndpoints,
+      listedEndpoints,
       endpointsConfig,
       handleSelectSpec,
       handleSelectModel,
@@ -287,6 +301,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
       agentsMap,
       modelSpecs,
       mappedEndpoints,
+      listedEndpoints,
       endpointsConfig,
       handleSelectSpec,
       handleSelectModel,

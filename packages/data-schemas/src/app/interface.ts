@@ -84,6 +84,7 @@ export async function loadDefaultInterface({
     modelSelect:
       interfaceConfig?.modelSelect ??
       (hasModelSpecs ? includesAddedEndpoints : defaults.modelSelect),
+    modelSelectAgents: interfaceConfig?.modelSelectAgents ?? defaults.modelSelectAgents,
     playground: interfaceConfig?.playground ?? defaults.playground,
     runningChatRename: interfaceConfig?.runningChatRename ?? defaults.runningChatRename,
     codeHighlightThrottleMs:
