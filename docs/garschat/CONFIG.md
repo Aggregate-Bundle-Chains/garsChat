@@ -54,7 +54,7 @@ Custom endpoints read the key and base URL from the environment. The example lea
 | `PRIVATE_API_KEY` | Key for a private OpenAI-compatible server. Empty. |
 | `PRIVATE_BASE_URL` | vLLM, Ollama, or another server. The example points at `http://127.0.0.1:8000/v1`. Change the host and port to match the server. The model id in the picker is `local-model` until the yaml list is edited to the server's id. |
 
-Qwen models in the yaml file: `qwen-plus`, `qwen-max`, `qwen-turbo`. DeepSeek: `deepseek-chat`, `deepseek-reasoner`. Fetch is off, so the names stay visible without a successful provider call.
+Qwen models in the yaml file: `qwen-plus`, `qwen-max`, `qwen-turbo`. DeepSeek: `deepseek-flash`, `deepseek-v4-pro`, with `max_tokens: 65536` (DeepSeek's default without it is 8K output, too short for long documents). Fetch is off, so the names stay visible without a successful provider call.
 
 ## SSO placeholders
 

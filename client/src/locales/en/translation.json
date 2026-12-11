@@ -427,6 +427,8 @@
   "com_agents_category_hr_description": "Agents specialized in HR processes, policies, and employee support",
   "com_agents_category_it": "IT",
   "com_agents_category_it_description": "Agents for IT support, technical troubleshooting, and system administration",
+  "com_agents_category_production": "Manufacturing",
+  "com_agents_category_production_description": "Agents for factory production planning, quality control, and materials",
   "com_agents_category_rd": "Research & Development",
   "com_agents_category_rd_description": "Agents focused on R&D processes, innovation, and technical research",
   "com_agents_category_sales": "Sales",

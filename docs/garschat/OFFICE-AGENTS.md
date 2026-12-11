@@ -1,6 +1,6 @@
 # 预置办公 Agent 与 Skills
 
-gars bot 自带 7 个办公 Skill 和 6 个预置 Agent。Skill 是写给模型的工作流程说明；Agent 把模型、说明、Skill 和桌面文件工具组合在一起，用户在 Agent 列表里直接选用。
+gars bot 自带 10 个 Skill（7 个通用办公、3 个制鞋厂生产）和 9 个预置 Agent。Skill 是写给模型的工作流程说明；Agent 把模型、说明、Skill 和桌面文件工具组合在一起，用户在 Agent 列表里直接选用。
 
 ## Skills（`skill/`）
 
@@ -15,6 +15,9 @@ gars bot 自带 7 个办公 Skill 和 6 个预置 Agent。Skill 是写给模型�
 | `presentation-builder` | 先出汇报逻辑，再写结论先行的幻灯片，生成 16:9 PPT |
 | `business-email` | 中 / 英 / 越南语商务邮件：撰写、回复、润色、翻译、催款、致歉 |
 | `document-summary` | 长文档摘要、要点和截止日期提取、两个版本对比 |
+| `shoe-production-planning` | 鞋厂排产：按裁断 / 针车 / 成型 / 包装产能和交期排产，线别负荷，交期风险与加班 / 调线方案 |
+| `shoe-quality-inspection` | 鞋厂品质：AQL 抽检方案、不良分类、验货报告、8D 报告；附 `references/aql.md`、`references/defects.md` |
+| `shoe-bom-material` | 鞋厂物料：按 BOM、单耗、损耗率、尺码配比算物料需求，扣库存和在途，出采购清单 |
 
 所有 Skill 都约定：有桌面端时用 `read_document` 读文件、用 `write_document` 另存新文件（不覆盖原文件，写入需用户在电脑上确认）；没有桌面端时在对话中输出结果。
 
@@ -35,6 +38,11 @@ npx jest src/skills/__tests__/garsOfficeSkills.test.ts
 | `agent_gars_office_contract_review` | 合同审阅助手 / Contract Reviewer | contract-review, document-summary | general |
 | `agent_gars_office_data_analyst` | 数据分析助手 / Spreadsheet Analyst | excel-data-report | finance |
 | `agent_gars_office_presentation` | PPT 助手 / Slide Deck Builder | presentation-builder, document-summary | general |
+| `agent_gars_office_shoe_planner` | 鞋厂排产助手 / Footwear Production Planner | shoe-production-planning, excel-data-report | production |
+| `agent_gars_office_shoe_quality` | 鞋厂品质助手 / Footwear Quality Inspector | shoe-quality-inspection, excel-data-report | production |
+| `agent_gars_office_shoe_material` | 鞋厂物料助手 / Footwear Material Planner | shoe-bom-material, excel-data-report | production |
+
+`production`（生产制造）是 gars 新增的智能体市场分类，服务启动时自动创建（`packages/data-schemas/src/methods/agentCategory.ts`）。
 
 定义在 `config/office-agents.js`。
 
@@ -43,7 +51,7 @@ npx jest src/skills/__tests__/garsOfficeSkills.test.ts
 需要先有一个管理员账号（`npm run create-user`），并确认要用的模型端点可用。
 
 ```powershell
-npm run seed-office-agents -- --owner=admin@example.com --provider=DeepSeek --model=deepseek-chat
+npm run seed-office-agents -- --owner=admin@example.com --provider=DeepSeek --model=deepseek-flash
 ```
 
 | 参数 | 说明 |

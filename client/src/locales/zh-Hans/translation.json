@@ -26,6 +26,8 @@
   "com_agents_category_hr_description": "专注于人事流程、政策及员工支持的专用智能体",
   "com_agents_category_it": "IT",
   "com_agents_category_it_description": "专注于 IT 支持、技术排障及系统管理的专用智能体",
+  "com_agents_category_production": "生产制造",
+  "com_agents_category_production_description": "专注于工厂排产、品质管控与物料管理的专用智能体",
   "com_agents_category_rd": "研发",
   "com_agents_category_rd_description": "专注于研发流程、创新及技术研究的专用智能体",
   "com_agents_category_sales": "销售",
