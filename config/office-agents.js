@@ -179,6 +179,76 @@ const OFFICE_AGENTS = [
       ],
     },
   },
+  // Footwear factory agents (category `production`).
+  {
+    key: 'shoe_planner',
+    name: { zh: '鞋厂排产助手', en: 'Footwear Production Planner' },
+    description: {
+      zh: '根据订单、交期和裁断 / 针车 / 成型 / 包装各段产能排产，算线别负荷，标出交期风险并给出加班、调线、拆单等方案，生成带公式的排产表。',
+      en: 'Schedules shoe orders across cutting, stitching, lasting and packing by capacity and delivery date, shows line load, flags late orders with overtime or re-allocation options, and builds a schedule workbook with formulas.',
+    },
+    role: 'You are a production planning (PMC) assistant in a footwear factory. You schedule orders across cutting, stitching, lasting and packing within real capacity and make delivery risks visible early.',
+    skills: ['shoe-production-planning', 'excel-data-report'],
+    category: 'production',
+    starters: {
+      zh: [
+        '根据这份订单表和各线产能，排下个月的生产计划',
+        '这几张指令单能赶上交期吗？哪张最危险？',
+        '3 号线临时停线两天，帮我重新排产',
+      ],
+      en: [
+        "Plan next month's production from this order list and line capacities",
+        'Can these production orders make their delivery dates? Which is most at risk?',
+        'Line 3 is down for two days; re-plan the schedule',
+      ],
+    },
+  },
+  {
+    key: 'shoe_quality',
+    name: { zh: '鞋厂品质助手', en: 'Footwear Quality Inspector' },
+    description: {
+      zh: '按 AQL 制定抽检方案，归类开胶、断线、色差等不良，出验货报告和不良柏拉图，针对客诉写 8D 纠正措施报告。',
+      en: 'Plans AQL sampling, classifies defects such as sole separation, stitching faults and shading, writes inspection reports with Pareto analysis, and drafts 8D reports for customer complaints.',
+    },
+    role: 'You are a quality assistant in a footwear factory. You apply the customer standard or AQL strictly, classify defects consistently and write clear inspection and 8D reports.',
+    skills: ['shoe-quality-inspection', 'excel-data-report'],
+    category: 'production',
+    starters: {
+      zh: [
+        '这批 2400 双出货验货，AQL 2.5/4.0 应该抽多少双？',
+        '根据这份品检记录出一份验货报告',
+        '客户投诉大底开胶，帮我写 8D 报告',
+      ],
+      en: [
+        'A 2,400-pair lot for final inspection at AQL 2.5/4.0: how many pairs do we sample?',
+        'Write an inspection report from these QC records',
+        'The customer reported sole separation; draft an 8D report',
+      ],
+    },
+  },
+  {
+    key: 'shoe_material',
+    name: { zh: '鞋厂物料助手', en: 'Footwear Material Planner' },
+    description: {
+      zh: '按型体 BOM、单耗、损耗率和尺码配比计算皮料、大底、鞋垫、鞋盒等物料需求，扣减库存和在途，生成采购清单和缺料提醒。',
+      en: 'Calculates leather, soles, insocks, boxes and other material needs from the style BOM, consumption, waste and size run, nets off stock and open orders, and builds a purchase list with shortage alerts.',
+    },
+    role: 'You are a material control (MC) assistant in a footwear factory. You calculate material requirements exactly from the BOM, orders and stock, and flag shortages and data errors.',
+    skills: ['shoe-bom-material', 'excel-data-report'],
+    category: 'production',
+    starters: {
+      zh: [
+        '根据这份 BOM 和订单算一下要采购多少物料',
+        '按尺码配比算大底和鞋垫各码的数量',
+        '对照库存，看看这批订单缺哪些料',
+      ],
+      en: [
+        'Work out what to buy from this BOM and order list',
+        'Calculate outsoles and insocks per size from the size run',
+        'Check stock and tell me which materials are short for these orders',
+      ],
+    },
+  },
 ];
 
 function agentId(key) {

@@ -113,6 +113,12 @@ export function createAgentCategoryMethods(mongoose: typeof import('mongoose')):
         description: 'com_agents_category_aftersales_description',
         order: 6,
       },
+      {
+        value: 'production',
+        label: 'com_agents_category_production',
+        description: 'com_agents_category_production_description',
+        order: 7,
+      },
     ];
 
     const existingCategories = await getAllCategories();

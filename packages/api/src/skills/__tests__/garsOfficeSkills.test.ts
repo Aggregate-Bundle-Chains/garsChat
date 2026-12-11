@@ -12,6 +12,9 @@ const EXPECTED = [
   'excel-data-report',
   'meeting-minutes',
   'presentation-builder',
+  'shoe-bom-material',
+  'shoe-production-planning',
+  'shoe-quality-inspection',
   'weekly-report',
 ];
 

@@ -60,13 +60,17 @@ endpoints:
     - name: DeepSeek
       apiKey: '${DEEPSEEK_API_KEY}'
       baseURL: '${DEEPSEEK_BASE_URL}'
+      # Unset, DeepSeek caps non-thinking replies at 8K output tokens, which cuts off
+      # long write_document calls. The API allows up to 384K.
+      addParams:
+        max_tokens: 65536
       models:
         default:
-          - deepseek-chat
-          - deepseek-reasoner
+          - deepseek-flash
+          - deepseek-v4-pro
         fetch: false
       titleConvo: true
-      titleModel: deepseek-chat
+      titleModel: deepseek-flash
       modelDisplayLabel: DeepSeek
       iconURL: /assets/deepseek.svg
     # vLLM, Ollama, or any other private OpenAI-compatible server.

@@ -19,6 +19,9 @@ const SKILL_IDS = new Map(
     'document-summary',
     'excel-data-report',
     'presentation-builder',
+    'shoe-production-planning',
+    'shoe-quality-inspection',
+    'shoe-bom-material',
   ].map((name, i) => [name, `de91000000000000000000${String(i).padStart(2, '0')}`]),
 );
 
@@ -74,6 +77,22 @@ describe('office agent definitions', () => {
     expect(data.mcpServerNames).toEqual([]);
     expect(data.name).toBe('gars Office Assistant');
     expect(data.is_promoted).toBe(true);
+  });
+
+  it('files the footwear factory agents under production with their own skills', () => {
+    const shoe = OFFICE_AGENTS.filter((d) => d.key.startsWith('shoe_'));
+    expect(shoe.map((d) => d.key)).toEqual(['shoe_planner', 'shoe_quality', 'shoe_material']);
+    for (const def of shoe) {
+      const { data, missingSkills } = buildOfficeAgent(def, {
+        provider: 'DeepSeek',
+        model: 'deepseek-chat',
+        skillIdsByName: SKILL_IDS,
+      });
+      expect(missingSkills).toEqual([]);
+      expect(data.category).toBe('production');
+      expect(data.skills).toHaveLength(2);
+      expect(data.mcpServerNames).toEqual(['gars-local-fs']);
+    }
   });
 
   it('disables skills instead of widening an allowlist whose skills are missing', () => {
